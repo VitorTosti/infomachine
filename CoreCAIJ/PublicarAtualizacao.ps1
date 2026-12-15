@@ -88,7 +88,8 @@ try {
         foreach ($file in Get-ChildItem -LiteralPath $sourceDirectory -File -Recurse | Where-Object {
             $_.Name -notlike '*.pyc' -and
             $_.Name -notin @('caij-runtime.js', 'runtime-data.json', '.preview-runtime.json') -and
-            $_.FullName -notmatch '[\\/]__pycache__[\\/]'
+            $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and
+            $_.FullName -notmatch '[\\/]aesthetic-reference[\\/]thinkpad-e14[\\/]fonte[\\/]'
         }) {
             $relative = $file.FullName.Substring($AppRoot.TrimEnd('\').Length).TrimStart('\').Replace('\', '/')
             $destination = Join-Path $stagePath ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))

@@ -1,5 +1,7 @@
 const state = {
   info: {},
+  hostInfo: null,
+  hostEquipmentType: "",
   deviceReading: nativeReadingStatus(),
   equipmentType: "Notebook",
   grade: "A",
@@ -8,6 +10,9 @@ const state = {
   createOs: {
     technician: "",
     product: null,
+    typeManuallySelected: false,
+    choosingType: true,
+    autoModel: "",
   },
   device3u: null,
   awaitingDeviceImport: false,
@@ -23,7 +28,7 @@ const state = {
     network: "pending",
     hdmi: "pending",
   },
-  testChecklist: window.CAIJ_TEST_CHECKLIST.createChecklist({ usbPorts: ["USB 1", "USB 2"] }),
+  testChecklist: window.CAIJ_TEST_CHECKLIST.createChecklist({ usbPorts: [] }),
   testSignature: null,
   aestheticRecord: null,
   testSessionSerial: "",
@@ -71,6 +76,10 @@ const labels = {
   ram: "RAM",
   disco: "Disco",
   bateria: "Bateria",
+  imei: "IMEI",
+  ciclos: "Ciclos",
+  monitorTamanho: "Tela",
+  monitorEntradas: "Entradas de vídeo",
 };
 
 const testLabels = {
@@ -304,6 +313,12 @@ function openHistoryReview(index) {
 }
 
 function editDeviceField(key) {
+  if (!["Notebook", "Desktop"].includes(state.equipmentType)) {
+    showAppView("labels");
+    setLabelEditorOpen(true);
+    qs("labelEditForm").elements.namedItem(key)?.focus();
+    return;
+  }
   if (qs("editForm").classList.contains("hidden")) qs("editToggle").click();
   const input = qs("editForm").elements.namedItem(key);
   input?.focus();
@@ -311,7 +326,9 @@ function editDeviceField(key) {
 }
 
 function renderDeviceReview() {
-  const applicable = fields.filter((key) => key !== "bateria" || !["Desktop", "Monitor"].includes(state.equipmentType));
+  const applicable = ["Celular", "Monitor"].includes(state.equipmentType)
+    ? ["modelo", "serial"]
+    : fields.filter((key) => key !== "bateria" || state.equipmentType !== "Desktop");
   const missing = applicable.filter((key) => !hasUsefulValue(state.info[key]));
   const panel = qs("deviceReview");
   panel.classList.toggle("hidden", !missing.length || state.deviceReading === "pending");
@@ -382,7 +399,9 @@ function setWorkflowStep(id, statusId, text, stateClass) {
 
 function renderOperationalDashboard() {
   if (!qs("workflowOverall")) return;
-  const infoCount = fields.filter((key) => hasUsefulValue(state.info[key])).length;
+  const computer = ["Notebook", "Desktop"].includes(state.equipmentType);
+  const requiredFields = computer ? fields : ["modelo", "serial"];
+  const infoCount = requiredFields.filter((key) => hasUsefulValue(state.info[key])).length;
   const testValues = Object.values(state.tests);
   const testsDone = testValues.filter((value) => value !== "pending").length;
   const testsFailed = testValues.filter((value) => value === "failed").length;
@@ -396,10 +415,12 @@ function renderOperationalDashboard() {
   const labelReady = hasUsefulValue(state.info.modelo) && hasUsefulValue(state.info.serial) &&
     (!obsRequired || qs("obs").value.trim()) &&
     window.CAIJ_OBSERVATION.fitsLabel(observationText("labelServiceChecklist", "obs", true));
-  const readComplete = infoCount === fields.length;
-  const testsComplete = validTestSignature();
+  const readComplete = infoCount === requiredFields.length;
+  const testsComplete = !computer || validTestSignature();
+  const aestheticComplete = !computer || aestheticState() === "confirmed";
 
-  qs("equipmentSummaryText").textContent = `${infoCount} de ${fields.length} informações identificadas`;
+  qs("equipmentSummaryText").textContent = `${infoCount} de ${requiredFields.length} informações identificadas`;
+  qs("homeTestsPanel").classList.toggle("hidden", !computer);
   qs("homeTestProgress").textContent = `${testsDone} de ${testValues.length} checklists preenchidos`;
   document.querySelectorAll("[data-home-test]").forEach((row) => {
     const result = state.tests[row.dataset.homeTest] || "pending";
@@ -407,26 +428,28 @@ function renderOperationalDashboard() {
     row.querySelector("strong").textContent = window.CAIJ_TEST_CHECKLIST.resultLabels[result];
     if (row.dataset.homeTest === "trackpad") row.querySelector("span").textContent = isWindowsPreview ? "Mouse / touchpad" : "Trackpad";
   });
-  setWorkflowStep("workflowRead", "workflowReadStatus", `${infoCount} de ${fields.length} identificadas`, readComplete ? "complete" : "warning");
-  const confirmedWithRemarks = testsComplete && state.testSignature.mode === "REGISTRADO";
+  setWorkflowStep("workflowRead", "workflowReadStatus", `${infoCount} de ${requiredFields.length} identificadas`, readComplete ? "complete" : "warning");
+  const confirmedWithRemarks = computer && testsComplete && state.testSignature.mode === "REGISTRADO";
   const testsWorkflowText = testsComplete ? confirmedWithRemarks ? "Confirmado com ressalvas" : "Checklist confirmado" : testsFailed ? `${testsFailed} com falha` : `${testsDone} de ${testValues.length} preenchidos`;
-  setWorkflowStep("workflowTests", "workflowTestsStatus", testsWorkflowText, testsFailed ? "failed" : testsComplete && !confirmedWithRemarks ? "complete" : "warning");
+  setWorkflowStep("workflowTests", "workflowTestsStatus", computer ? testsWorkflowText : "Não se aplica", computer && testsFailed ? "failed" : testsComplete && !confirmedWithRemarks ? "complete" : "warning");
+  setWorkflowStep("workflowAesthetic", "workflowAestheticStatus", !computer ? "Não se aplica" : aestheticComplete ? `Grade ${window.CAIJ_AESTHETIC_TRIAGE.gradeStatus(state.aestheticRecord).grade} confirmada` : state.aestheticRecord ? "Em andamento" : "Pendente", aestheticComplete ? "complete" : "warning");
   setWorkflowStep("workflowOs", "workflowOsStatus", osReady ? `${osLabel} conferido` : osLabel, osReady ? "complete" : "warning");
   setWorkflowStep("workflowLabel", "workflowLabelStatus", labelReady ? "Pronta para revisar" : "Informações pendentes", labelReady ? "complete" : "warning");
   if (isWindowsPreview) {
     qs("workflowReadStatus").textContent = readComplete ? "Concluída" : "Revisar dados";
-    qs("workflowTestsStatus").textContent = testsComplete ? testsWorkflowText : testsFailed ? `${testsFailed} com falha` : testsDone === testValues.length ? "Confirmar checklist" : "Preencher checklist";
+    qs("workflowTestsStatus").textContent = !computer ? "Não se aplica" : testsComplete ? testsWorkflowText : testsFailed ? `${testsFailed} com falha` : testsDone === testValues.length ? "Confirmar checklist" : "Preencher checklist";
     qs("workflowOsStatus").textContent = osReady ? "Conferido" : "Conferir";
   }
 
-  const completed = [readComplete, testsComplete, osReady, labelReady].filter(Boolean).length;
-  const pendingSteps = 4 - completed;
-  qs("workflowOverall").textContent = `${completed} de 4 etapas`;
+  const completed = [readComplete, testsComplete, aestheticComplete, osReady, labelReady].filter(Boolean).length;
+  const pendingSteps = 5 - completed;
+  qs("workflowOverall").textContent = `${completed} de 5 etapas`;
   qs("workflowOverall").title = pendingSteps ? `${pendingSteps} ${pendingSteps === 1 ? "etapa pendente" : "etapas pendentes"}` : "Fluxo pronto para finalizar";
 
   let next = { action: "labels", title: "Preparar etiqueta", description: "Confira a prévia antes de imprimir.", button: "Abrir etiquetas" };
-  if (!readComplete) next = { action: "edit", title: "Completar informações", description: `${fields.length - infoCount} ${fields.length - infoCount === 1 ? "campo ainda precisa" : "campos ainda precisam"} de revisão.`, button: "Revisar dados" };
+  if (!readComplete) next = { action: computer ? "edit" : "create-os", title: "Completar informações", description: `${requiredFields.length - infoCount} ${requiredFields.length - infoCount === 1 ? "campo ainda precisa" : "campos ainda precisam"} de revisão.`, button: computer ? "Revisar dados" : "Abrir cadastro" };
   else if (!testsComplete) next = { action: "tests", title: testsFailed ? "Revisar testes" : testsDone === testValues.length ? "Confirmar checklist" : "Executar testes", description: testsFailed ? "Confira os itens reprovados e registre as justificativas." : testsDone === testValues.length ? "O técnico precisa confirmar o relatório." : `${testValues.length - testsDone} ${testValues.length - testsDone === 1 ? "checklist ainda está pendente" : "checklists ainda estão pendentes"}.`, button: "Abrir testes" };
+  else if (!aestheticComplete) next = { action: "aesthetic", title: "Avaliar estado estético", description: "Confira as peças e confirme a grade antes de cadastrar o rastreador.", button: "Abrir avaliação" };
   else if (!osReady) next = { action: "create-os", title: "Revisar rastreador", description: osNumber ? `Confira os dados de ${osLabel} no AlterTag antes de continuar.` : "Selecione ou cadastre o rastreador deste equipamento.", button: "Abrir cadastro" };
   qs("nextActionTitle").textContent = next.title;
   qs("nextActionDescription").textContent = next.description;
@@ -438,7 +461,7 @@ function renderOperationalDashboard() {
   if (!state.environment.internetOnline) alerts.push("Equipamento sem conexão com a internet.");
   if (!state.environment.serverOnline) alerts.push("Conexão com o servidor CAIJ não confirmada. Verifique a conexão antes de cadastrar ou imprimir.");
   if (serialDivergent) alerts.push(`Equipamento: ${state.info.serial || "não informado"} • Rastreador: ${state.osDetail.serial || "não informado"}`);
-  if (testsFailed) alerts.push(`${testsFailed} teste${testsFailed > 1 ? "s" : ""} marcado${testsFailed > 1 ? "s" : ""} com falha.`);
+  if (computer && testsFailed) alerts.push(`${testsFailed} teste${testsFailed > 1 ? "s" : ""} marcado${testsFailed > 1 ? "s" : ""} com falha.`);
   if (state.operationalError) alerts.push(state.operationalError);
   const uniqueAlerts = [...new Set(alerts)];
   qs("operationalAlerts").classList.toggle("hidden", uniqueAlerts.length === 0);
@@ -463,6 +486,7 @@ function runWorkflowAction(action) {
     return;
   }
   if (action === "tests") return qs("openTests").click();
+  if (action === "aesthetic") return qs("openAesthetic").click();
   if (action === "create-os") return qs("openCreateOs").click();
   if (action === "labels") return qs("openLabels").click();
 }
@@ -483,18 +507,22 @@ function currentTestsStatus() {
 }
 
 function observationText(containerId, noteId, label = false) {
+  const type = containerId === "createServiceChecklist" ? qs("createEquipmentType").value : state.equipmentType;
   const targetSerial = containerId === "createServiceChecklist" ? qs("createSerial").value.trim() : String(state.info.serial || "").trim();
-  const matchingSignature = validTestSignature() && targetSerial === state.testSignature.serial;
+  const matchingSignature = ["Notebook", "Desktop"].includes(type) && validTestSignature() && targetSerial === state.testSignature.serial;
   const base = window.CAIJ_OBSERVATION.build({
     ids: checkedServices(containerId).filter((id) => id !== "tests" || matchingSignature),
     note: qs(noteId).value,
     testsStatus: matchingSignature ? currentTestsStatus() : "",
     label,
   });
-  if (!label && matchingSignature) {
-    return [base, window.CAIJ_TEST_CHECKLIST.buildReport(state.testSignature)].filter(Boolean).join("\n\n");
+  if (label) return base;
+  const reports = [];
+  if (matchingSignature) reports.push(window.CAIJ_TEST_CHECKLIST.buildReport(state.testSignature, { includeAesthetic: containerId !== "createServiceChecklist" }));
+  if (containerId === "createServiceChecklist" && ["Notebook", "Desktop"].includes(type) && targetSerial && targetSerial === state.testSessionSerial && aestheticState() === "confirmed") {
+    reports.push(window.CAIJ_AESTHETIC_TRIAGE.buildReport(state.aestheticRecord));
   }
-  return base;
+  return [base, ...reports].filter(Boolean).join("\n\n");
 }
 
 function renderObservationPreviews() {
@@ -519,7 +547,9 @@ function renderObservationPreviews() {
   const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   qs("createObservationPreview").textContent = fullText
     ? `${date} - ${time} - ${technician || "Técnico"}: ${fullText}`
-    : "Selecione os serviços ou escreva uma observação.";
+    : ["Notebook", "Desktop"].includes(qs("createEquipmentType").value)
+      ? "Selecione os serviços ou escreva uma observação."
+      : "Escreva uma observação, se necessário.";
 }
 
 function normalizeStorage(value) {
@@ -559,7 +589,7 @@ function compactGpu(value) {
 }
 
 function currentConfigSummary() {
-  const selectedType = state.createOs.product ? inferEquipmentType(state.createOs.product) : "";
+  const selectedType = qs("createEquipmentType").value;
   if (selectedType === "Monitor") return "Monitor selecionado. As configurações deste computador não serão incluídas no rastreador.";
   if (selectedType === "Celular" && !state.device3u && state.equipmentType !== "Celular") return "Celular ou tablet selecionado. Importe os dados do aparelho; as configurações deste computador não serão incluídas.";
   if (state.awaitingDeviceImport) return "Aguardando a leitura do novo aparelho conectado.";
@@ -573,11 +603,12 @@ function currentConfigSummary() {
       Number(data.ciclos) > 0 ? `CICLOS: ${data.ciclos}` : "",
     ].filter(Boolean).join(" | ");
   }
+  const info = qs("createEquipmentType").value === state.hostEquipmentType ? (state.hostInfo || {}) : {};
   const items = [
-    compactCpu(state.info.cpu),
-    normalizeStorage(state.info.disco),
-    compactRam(state.info.ram),
-    compactGpu(state.info.gpu),
+    compactCpu(info.cpu),
+    normalizeStorage(info.disco),
+    compactRam(info.ram),
+    compactGpu(info.gpu),
   ].filter((item) => item && !/^(N\/?A|NA)$/.test(item));
   return items.length ? `CONFIG: ${items.join(" | ")}` : "CONFIG: dados ainda não identificados.";
 }
@@ -585,10 +616,11 @@ function currentConfigSummary() {
 function renderCurrentConfig() {
   if (!isWindowsPreview) return;
   qs("currentConfigValue").textContent = currentConfigSummary();
-  qs("configCpu").value = state.info.cpu || "";
-  qs("configDisk").value = normalizeStorage(state.info.disco);
-  qs("configRam").value = state.info.ram || "";
-  qs("configGpu").value = state.info.gpu || "";
+  const info = qs("createEquipmentType").value === state.hostEquipmentType ? (state.hostInfo || {}) : {};
+  qs("configCpu").value = info.cpu || "";
+  qs("configDisk").value = normalizeStorage(info.disco);
+  qs("configRam").value = info.ram || "";
+  qs("configGpu").value = info.gpu || "";
 }
 
 function normalizeSerial(value) {
@@ -718,16 +750,24 @@ function renderDevice() {
     photo.alt = `${vendor} ilustrativo aberto`;
   }
   read.parentElement.classList.toggle("has-photo", showNotebookPhoto);
+  const phoneDetails = ["imei", "disco", "ram", "bateria", "ciclos"].filter((key) => hasUsefulValue(state.info[key]));
+  const monitorDetails = ["monitorTamanho", "monitorEntradas"].filter((key) => hasUsefulValue(state.info[key]));
+  const deviceFields = state.equipmentType === "Celular"
+    ? ["modelo", "serial", ...phoneDetails]
+    : state.equipmentType === "Monitor" ? ["modelo", "serial", ...monitorDetails]
+    : state.equipmentType === "Desktop" ? ["modelo", "serial", "cpu", "disco", "gpu", "ram"]
+    : fields;
   if (isWindowsPreview) {
     const windowsFields = ["modelo", "cpu", "disco", "gpu", "ram", "bateria"];
+    const displayedFields = state.equipmentType === "Notebook" ? windowsFields : deviceFields;
     const spanTwo = new Set(["modelo", "cpu", "gpu"]);
     read.className = "device-specs-wrap";
     read.innerHTML = `
       <div class="device-specs">
-        ${windowsFields.map((key, index) => `
+         ${displayedFields.map((key, index) => `
           <article class="device-spec spec-${key} ${spanTwo.has(key) ? "wide" : ""} ${key === "bateria" ? "full" : ""}" style="animation-delay:${index * 28}ms">
             <span>${labels[key]}</span>
-            <div class="device-spec-value"><strong>${escapeHtml(hasUsefulValue(state.info[key]) ? state.info[key] : "Não identificado")}</strong>${(!hasUsefulValue(state.info[key]) || key === "ram") ? `<button type="button" class="field-review-button" data-edit-device="${key}">${key === "ram" && hasUsefulValue(state.info[key]) ? "Conferir posições / RAM soldada" : "Preencher dado"}</button>` : ""}${key === "ram" && ramDetailLines.length ? `<small class="ram-details">${ramDetailLines.map((line) => `<span>${escapeHtml(line)}</span>`).join("")}</small>` : ""}</div>
+             <div class="device-spec-value"><strong>${escapeHtml(hasUsefulValue(state.info[key]) ? state.info[key] : "Não identificado")}</strong>${(!hasUsefulValue(state.info[key]) || (key === "ram" && state.equipmentType === "Notebook")) ? `<button type="button" class="field-review-button" data-edit-device="${key}">${key === "ram" && hasUsefulValue(state.info[key]) ? "Conferir posições / RAM soldada" : "Preencher dado"}</button>` : ""}${key === "ram" && state.equipmentType === "Notebook" && ramDetailLines.length ? `<small class="ram-details">${ramDetailLines.map((line) => `<span>${escapeHtml(line)}</span>`).join("")}</small>` : ""}</div>
           </article>
         `).join("")}
       </div>
@@ -740,7 +780,7 @@ function renderDevice() {
         <tr><th>Informação</th><th>Valor detectado</th></tr>
       </thead>
       <tbody>
-        ${fields.map((key, index) => `
+         ${deviceFields.map((key, index) => `
           <tr style="animation-delay:${index * 28}ms">
             <th scope="row">${labels[key]}</th>
             <td>${escapeHtml(state.info[key] || "N/A")}</td>
@@ -788,6 +828,7 @@ function renderPreview() {
     }
   });
   qs("labelEquipmentType").value = type;
+  qs("labelServiceChecklist").classList.toggle("hidden", !["Notebook", "Desktop"].includes(type));
   if (qs("labelPageType")) qs("labelPageType").textContent = type;
   document.querySelectorAll(".label-data-field, .label-type-action").forEach((field) => {
     const allowed = String(field.dataset.labelTypes || "").split(/\s+/);
@@ -842,6 +883,7 @@ function showAppView(view) {
     home: "homeView",
     labels: "labelsView",
     tests: "testsView",
+    aesthetic: "aestheticView",
     createOs: "createOsView",
   };
   state.view = views[view] ? view : "home";
@@ -855,12 +897,13 @@ function showAppView(view) {
     renderPreview();
   }
   if (state.view === "tests") { renderTests(); syncTestsViewport(); if (!state.activeTest) void openFirstOpenStep(); }
+  if (state.view === "aesthetic") mountAestheticPage();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function setNavigationAction(action = state.view) {
-  const targetId = { home: "openMenu", labels: "openLabels", tests: "openTests", createOs: "openCreateOs" }[action];
-  ["openMenu", "openLabels", "openTests", "openCreateOs"].forEach((id) => {
+  const targetId = { home: "openMenu", labels: "openLabels", tests: "openTests", aesthetic: "openAesthetic", createOs: "openCreateOs" }[action];
+  ["openMenu", "openTests", "openAesthetic", "openCreateOs", "openLabels"].forEach((id) => {
     const active = id === targetId;
     qs(id).classList.toggle("active", active);
     setAttribute(qs(id), "aria-current", active ? "page" : "");
@@ -886,6 +929,10 @@ function applyState(data) {
   syncTestEquipment();
   if (typeof state.info.bateria === "string") state.info.bateria = state.info.bateria.replaceAll("saÃºde", "saúde");
   state.equipmentType = data.equipmentType || state.equipmentType || "Notebook";
+  if (["Notebook", "Desktop"].includes(state.equipmentType)) {
+    state.hostInfo = { ...state.info };
+    state.hostEquipmentType = state.equipmentType;
+  }
   state.manualOsSet = Boolean(data.manualOsSet);
   if (isWindowsPreview && state.info.disco) state.info.disco = normalizeStorage(state.info.disco);
   const osFormatted = data.osFormatada || `C${String(data.osNumero || 235).padStart(6, "0")}`;
@@ -1075,8 +1122,22 @@ function syncTestsViewport() {
 function testConfirmationData() {
   const items = state.testChecklist.map((item) => ({ ...item }));
   const mode = items.some((item) => ["failed", "untested"].includes(item.result)) ? "REGISTRADO" : "APROVADO";
-  const aesthetic = state.aestheticRecord && window.CAIJ_AESTHETIC_TRIAGE?.validate(state.aestheticRecord).ok ? structuredClone(state.aestheticRecord) : undefined;
-  return { technician: qs("testTechnician").value.trim(), serial: String(state.info.serial || (testsOnlyMode ? qs("testEquipmentSerial").value : "") || "").trim(), items, mode, notes: qs("testGeneralNotes").value.trim(), aesthetic };
+  return { technician: qs("testTechnician").value.trim(), serial: String(state.info.serial || (testsOnlyMode ? qs("testEquipmentSerial").value : "") || "").trim(), items, mode, notes: qs("testGeneralNotes").value.trim() };
+}
+
+function aestheticState() {
+  return state.aestheticRecord && window.CAIJ_AESTHETIC_TRIAGE ? window.CAIJ_AESTHETIC_TRIAGE.gradeStatus(state.aestheticRecord).state : "not_started";
+}
+
+// A avaliação estética fica em página própria, depois dos testes: o relatório dos testes não depende dela.
+function testValidation(data) {
+  return window.CAIJ_TEST_CHECKLIST.validateConfirmation(data);
+}
+
+// Testes confirmados (assinatura válida) para a serial que está na etiqueta.
+function testsDoneForCurrentDevice() {
+  const serial = String(state.info.serial || "").trim();
+  return Boolean(serial) && validTestSignature() && serial === String(state.testSignature?.serial || "").trim();
 }
 
 function validTestSignature() {
@@ -1107,9 +1168,9 @@ function syncTestEquipment() {
   if (serial !== state.testSessionSerial) {
     invalidateTestConfirmation();
     state.testSessionSerial = serial;
-    state.testChecklist = window.CAIJ_TEST_CHECKLIST.createChecklist({ usbPorts: ["USB 1", "USB 2"] });
+    state.testChecklist = window.CAIJ_TEST_CHECKLIST.createChecklist({ usbPorts: [] });
     try { state.aestheticRecord = JSON.parse(localStorage.getItem(`caij:aesthetic:${serial}`) || "null"); } catch (_) { state.aestheticRecord = null; }
-    if (!state.aestheticRecord || state.aestheticRecord.rulesVersion !== window.CAIJ_AESTHETIC_TRIAGE?.rulesVersion) state.aestheticRecord = window.CAIJ_AESTHETIC_TRIAGE?.createRecord() || null;
+    state.aestheticRecord = window.CAIJ_AESTHETIC_TRIAGE?.upgradeRecord(state.aestheticRecord) || null;
     state.keyboardFnOverride = null;
     state.keyboardProfile = null;
     state.keyboardCustomNumpad = false;
@@ -1123,7 +1184,7 @@ function syncTestEquipment() {
       const record = JSON.parse(localStorage.getItem("caij:hardware-test-last-confirmed") || "null");
       if (record?.serial === serial && window.CAIJ_TEST_CHECKLIST.validateConfirmation(record).ok && window.CAIJ_TEST_CHECKLIST.signatureMatches(record, record)) {
         state.testChecklist = record.items;
-        if (record.aesthetic && !state.aestheticRecord?.parts?.some((part) => part.status)) state.aestheticRecord = record.aesthetic;
+        if (record.aesthetic && !state.aestheticRecord?.parts?.some((part) => part.status)) state.aestheticRecord = window.CAIJ_AESTHETIC_TRIAGE.upgradeRecord(record.aesthetic);
         qs("testTechnician").value = record.technician;
         qs("testGeneralNotes").value = record.notes || "";
         state.testSignature = record;
@@ -1175,7 +1236,7 @@ function approvePendingItems(test) {
   const needsEvidence = new Set(testBlockers(test).filter((blocker) => blocker.reason === "evidence").map((blocker) => blocker.id));
   let changed = 0;
   for (const item of state.testChecklist) {
-    if (item.testId !== test || item.result !== "pending" || needsEvidence.has(item.id)) continue;
+    if (item.testId !== test || item.result !== "pending" || needsEvidence.has(item.id) || ["usb.inventory", "charger.firmness"].includes(item.id)) continue;
     item.result = "passed";
     changed += 1;
   }
@@ -1215,7 +1276,8 @@ function renderHardwareChecklist() {
     const resultButton = (result, text) => `<button type="button" class="check-result-button check-result-${result}" data-check-result="${item.id}" data-check-value="${result}" aria-pressed="${item.result === result}">${text || escapeHtml(window.CAIJ_TEST_CHECKLIST.resultLabels[result])}</button>`;
     const choices = `<fieldset class="check-result-options"><legend>Resultado: ${escapeHtml(item.label)}</legend>${resultButton("passed", '<span aria-hidden="true">✓</span> Aprovado')}${resultButton("failed", '<span aria-hidden="true">✕</span> Reprovado')}${resultButton("not_applicable")}${resultButton("untested")}</fieldset>`;
     const requiresEvidence = requiresItemEvidence(item.id);
-    const evidenceView = requiresEvidence ? `<p class="hardware-check-evidence">${item.evidence ? `${item.evidence.source === "manual" ? "Verificação manual" : "Detecção registrada"}: ${escapeHtml(item.evidence.detail)}` : "Aguardando detecção automática."}</p>${item.evidence?.source === "auto" ? "" : `<button type="button" class="secondary hardware-check-manual" data-evidence-manual="${item.id}">${item.evidence?.source === "manual" ? "Alterar justificativa manual" : "Detecção falhou? Registrar verificação manual"}</button>`}` : "";
+    const isSpeaker = item.id === "audio.speakers";
+    const evidenceView = requiresEvidence ? `<p class="hardware-check-evidence">${item.evidence ? `${item.evidence.source === "manual" ? "Verificação manual" : isSpeaker ? "Reprodução registrada" : "Detecção registrada"}: ${escapeHtml(window.CAIJ_TEST_CHECKLIST.evidenceText(item))}` : isSpeaker ? "Reproduza a sequência nos dois lados antes de avaliar." : "Aguardando detecção automática."}</p>${item.evidence?.source === "auto" ? "" : `<button type="button" class="secondary hardware-check-manual" data-evidence-manual="${item.id}">${item.evidence?.source === "manual" ? "Alterar justificativa manual" : isSpeaker ? "O som não tocou? Registrar verificação manual" : "Detecção falhou? Registrar verificação manual"}</button>`}` : "";
     const note = showNote ? `<label class="hardware-check-note" for="note-${item.id}">${exception ? "Justificativa obrigatória" : "Observação (opcional)"}<input id="note-${item.id}" data-check-note="${item.id}" maxlength="500" value="${escapeHtml(item.notes)}"${exception ? " required" : ""} placeholder="${exception ? "Descreva o defeito ou o motivo de não ter testado" : "Detalhe observado"}"></label>` : "";
     return `<article class="hardware-check-item hardware-check-compact" data-result="${item.result}"${blocked.has(item.id) ? ` data-blocked="${blocked.get(item.id)}"` : ""}><div class="hardware-check-identity"><span class="hardware-check-label">${escapeHtml(item.label)}</span>${removable}${addNote}${evidenceView}</div>${choices}${note}</article>`;
   }).join("");
@@ -1225,7 +1287,7 @@ function renderHardwareChecklist() {
 
 function renderTestConfirmation() {
   const data = testConfirmationData();
-  const validation = window.CAIJ_TEST_CHECKLIST.validateConfirmation(data);
+  const validation = testValidation(data);
   const signed = validTestSignature();
   qs("testConfirmationInstruction").textContent = data.mode === "REGISTRADO"
     ? "Há item reprovado ou não testado. Digite REGISTRADO para confirmar o relatório com essas ressalvas."
@@ -1250,7 +1312,7 @@ async function loadTestRecords() {
 async function confirmHardwareTests() {
   if (state.testConfirmationSaving) return;
   const data = testConfirmationData();
-  const validation = window.CAIJ_TEST_CHECKLIST.validateConfirmation(data);
+  const validation = testValidation(data);
   if (!validation.ok || !qs("testAttestation").checked || qs("testConfirmationWord").value !== data.mode) {
     qs("testConfirmationStatus").textContent = validation.errors[0] || "Marque a declaração e digite a palavra exatamente como indicada.";
     return;
@@ -1316,6 +1378,7 @@ function syncCompletedTestsToRecord(pending) {
     return;
   }
   qs("finishTests").classList.remove("hidden");
+  qs("finishTests").textContent = testsOnlyMode ? "Concluir e voltar" : "Concluir e avaliar estética →";
   qs("testsActionStatus").textContent = "Relatório confirmado. Ele será enviado ao AlterTag ao cadastrar o rastreador desta serial.";
   renderObservationPreviews();
 }
@@ -1355,7 +1418,9 @@ function renderActionBar() {
   const blockers = testBlockers(state.activeTest);
   status.textContent = blockersText(state.activeTest);
   status.dataset.state = blockers.length ? "open" : "done";
-  qs("passAndNextTest").textContent = blockers.some((blocker) => blocker.reason === "pending")
+  qs("passAndNextTest").textContent = ["usb", "charger"].includes(state.activeTest)
+    ? (last ? "Revisar →" : "Próximo →")
+    : blockers.some((blocker) => blocker.reason === "pending")
     ? (last ? "Aprovar tudo e revisar →" : "Aprovar tudo e próximo →") : last ? "Revisar →" : "Próximo →";
 }
 
@@ -1390,6 +1455,7 @@ async function openFirstOpenStep() {
 }
 
 function stopActiveTest() {
+  if (qs("keyboardLayoutDialog")?.open) qs("keyboardLayoutDialog").close();
   if (state.mediaStream) {
     state.mediaStream.getTracks().forEach((track) => track.stop());
     state.mediaStream = null;
@@ -1402,6 +1468,10 @@ function stopActiveTest() {
   state.toneContext = null;
   state.networkPollCleanup?.();
   state.networkPollCleanup = null;
+  state.usbPollCleanup?.();
+  state.usbPollCleanup = null;
+  state.powerPollCleanup?.();
+  state.powerPollCleanup = null;
   if (state.keyboardHandler) {
     document.removeEventListener("keydown", state.keyboardHandler, true);
     document.removeEventListener("keyup", state.keyboardHandler, true);
@@ -1565,7 +1635,7 @@ function normalizeKeyboardEvent(event) {
     Escape: "ESC",
     Quote: "'",
     Slash: "/",
-    IntlRo: isWindowsPreview && /\bE14\b/i.test(state.info?.modelo || "") ? "INTLRO" : "/",
+    IntlRo: isWindowsPreview ? "INTLRO" : "/",
     NumpadDivide: "/",
     Semicolon: ";",
     Comma: ",",
@@ -1618,6 +1688,8 @@ function normalizeKeyboardEvent(event) {
     NumpadEnter: "NUMENTER",
     NumLock: "NUMLOCK",
   };
+  // Muitos notebooks entregam o Fn ao navegador sem codigo fisico ("Unidentified").
+  if (isWindowsPreview && (["Fn", "FnLock"].includes(event.key) || event.code === "Fn" || (event.key === "Unidentified" && !event.code))) return "FN";
   if (isWindowsPreview) {
     const sidedKeys = {
       ShiftLeft: "SHIFTLEFT", ShiftRight: "SHIFTRIGHT",
@@ -1749,11 +1821,13 @@ function openKeyboardTest() {
   const keyboardHelp = isWindowsPreview
     ? "Escolha o layout da máquina e teste as teclas presentes. Fn deve ser confirmada após uso com uma tecla de função; Prt Sc pode exigir confirmação manual. Observe a sequência para identificar repetições."
     : "Pressione cada tecla. Se F11 controlar a tela do Mac, clique em F11 no mapa para confirmar.";
-  const layoutControls = isWindowsPreview ? `<label class="keyboard-layout-choice">Layout do teclado<select id="keyboardProfile"><option value="compact" ${profile === "compact" ? "selected" : ""}>Compacto</option><option value="fn" ${profile === "fn" ? "selected" : ""}>Com Fn (E14)</option><option value="numpad" ${profile === "numpad" ? "selected" : ""}>Com teclado numérico</option><option value="custom" ${profile === "custom" ? "selected" : ""}>Personalizado</option></select></label>${profile === "custom" ? `<label class="keyboard-layout-choice"><input type="checkbox" id="keyboardHasFn" ${isE14Keyboard ? "checked" : ""}> Fn à esquerda</label><label class="keyboard-layout-choice"><input type="checkbox" id="keyboardHasNumpad" ${hasNumpad ? "checked" : ""}> Teclado numérico</label>` : ""}` : "";
+  const layoutControls = isWindowsPreview ? `<label class="keyboard-layout-choice">Layout do teclado<select id="keyboardProfile"><option value="compact" ${profile === "compact" ? "selected" : ""}>Compacto</option><option value="fn" ${profile === "fn" ? "selected" : ""}>Compacto com Fn (E14)</option><option value="numpad" ${profile === "numpad" ? "selected" : ""}>Completo (com numérico)</option><option value="custom" ${profile === "custom" ? "selected" : ""}>Personalizado</option></select></label>${profile === "custom" ? `<label class="keyboard-layout-choice"><input type="checkbox" id="keyboardHasFn" ${isE14Keyboard ? "checked" : ""}> Fn à esquerda</label><label class="keyboard-layout-choice"><input type="checkbox" id="keyboardHasNumpad" ${hasNumpad ? "checked" : ""}> Teclado numérico</label>` : ""}` : "";
   qs("activeTestBody").innerHTML = `<div class="keyboard-progress"><div><span>Teclas reconhecidas</span><small>${keyboardHelp}</small>${isWindowsPreview ? '<small id="keyboardLastEvent" aria-live="polite">Última tecla: aguardando</small>' : ""}</div><strong id="keyboardCount">0 / ${totalKeys}</strong></div><div class="keyboard-recent"><span>Últimas teclas recebidas</span><div id="keyboardRecentKeys" class="keyboard-recent-line" aria-label="Sequência das últimas teclas recebidas"></div></div><div class="keyboard-capture-controls"><button type="button" class="secondary" id="focusKeyboardCapture">Focar área do teclado</button><p id="keyboardCaptureStatus" role="status"></p>${layoutControls}</div>${keyboardMarkup}`;
   if (isWindowsPreview) {
-    const layoutDescription = (selected, fn, numpad) => ({ compact: "Compacto", fn: "Com Fn", numpad: "Com teclado numérico", custom: `Personalizado (Fn: ${fn ? "sim" : "não"}; numérico: ${numpad ? "sim" : "não"})` })[selected];
+    const layoutDescription = (selected, fn, numpad) => ({ compact: "Compacto", fn: "Compacto com Fn", numpad: "Completo (com numérico)", custom: `Personalizado (Fn: ${fn ? "sim" : "não"}; numérico: ${numpad ? "sim" : "não"})` })[selected];
     const updateLayout = (nextProfile, fn, numpad) => {
+      state.keyboardPressed = null;
+      state.keyboardRecentEvents = [];
       state.keyboardProfile = nextProfile;
       state.keyboardFnOverride = fn;
       state.keyboardCustomNumpad = numpad;
@@ -1824,7 +1898,7 @@ function openKeyboardTest() {
     if (event.type === "keydown") {
       const now = Date.now();
       const previous = recentEvents[recentEvents.length - 1];
-      recentEvents.push({ label: visibleKeys.has(key) ? key : String(event.key || event.code || "?"), code: event.code, at: now, rapid: !event.repeat && previous?.code === event.code && now - previous.at <= 150, held: Boolean(event.repeat) });
+      recentEvents.push({ label: key === "FN" ? "Fn" : visibleKeys.has(key) ? key : String(event.key || event.code || "?"), code: event.code, at: now, rapid: !event.repeat && previous?.code === event.code && now - previous.at <= 150, held: Boolean(event.repeat) });
       if (recentEvents.length > 24) recentEvents.shift();
       renderRecentKeys();
     }
@@ -1886,6 +1960,47 @@ function openKeyboardTest() {
   focusMap();
 }
 
+function openKeyboardLayoutChooser() {
+  if (!isWindowsPreview) { openKeyboardTest(); return; }
+  const profile = state.keyboardProfile || (/\bE14\b/i.test(state.info?.modelo || "") ? "fn" : "compact");
+  const dialog = qs("keyboardLayoutDialog");
+  const form = qs("keyboardLayoutForm");
+  const custom = qs("keyboardLayoutCustom");
+  qs("activeTestBody").innerHTML = '<div class="keyboard-layout-intro"><h4>Escolha o teclado antes de começar</h4><p>O mapa mostrará apenas as teclas do formato selecionado.</p><button type="button" class="primary" id="chooseKeyboardLayout">Escolher tipo de teclado</button></div>';
+  const show = () => {
+    form.elements.keyboardLayout.value = profile;
+    qs("keyboardLayoutFn").checked = state.keyboardFnOverride === true;
+    qs("keyboardLayoutNumpad").checked = Boolean(state.keyboardCustomNumpad);
+    custom.hidden = form.elements.keyboardLayout.value !== "custom";
+    if (!dialog.open) dialog.showModal();
+  };
+  qs("chooseKeyboardLayout").addEventListener("click", show);
+  form.onchange = () => { custom.hidden = form.elements.keyboardLayout.value !== "custom"; };
+  qs("cancelKeyboardLayout").onclick = () => dialog.close();
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    if (state.activeTest !== "keyboard") { dialog.close(); return; }
+    const selected = form.elements.keyboardLayout.value;
+    const fn = selected === "custom" && qs("keyboardLayoutFn").checked;
+    const numpad = selected === "custom" && qs("keyboardLayoutNumpad").checked;
+    if (selected !== state.keyboardProfile || fn !== state.keyboardFnOverride || numpad !== state.keyboardCustomNumpad) {
+      state.keyboardPressed = null;
+      state.keyboardRecentEvents = [];
+      const item = state.testChecklist?.find((entry) => entry.id === "keyboard.keys");
+      if (item) { item.result = "pending"; delete item.keyboardKeys; delete item.layout; }
+      invalidateTestConfirmation();
+    }
+    state.keyboardProfile = selected;
+    state.keyboardFnOverride = fn;
+    state.keyboardCustomNumpad = numpad;
+    dialog.close();
+    openKeyboardTest();
+    renderHardwareChecklist();
+    renderTests();
+  };
+  show();
+}
+
 function refreshKeyboardLayoutForDevice() {
   if (!isWindowsPreview || state.activeTest !== "keyboard" || !state.keyboardHandler) return;
   const profile = state.keyboardProfile || (state.keyboardFnOverride != null ? (state.keyboardFnOverride ? "fn" : "compact") : /\bE14\b/i.test(state.info?.modelo || "") ? "fn" : "compact");
@@ -1893,30 +2008,53 @@ function refreshKeyboardLayoutForDevice() {
   if (layoutKey !== state.keyboardLayoutE14) openKeyboardTest();
 }
 
+const audioSequenceEvidence = "Sequência de tom, graves e aviso curto reproduzida nos lados esquerdo e direito";
+
 async function playTestTone(volume = 50, pan = 0) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) throw new Error("Áudio não suportado neste navegador.");
   const context = new AudioContextClass();
   state.toneContext = context;
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(440, context.currentTime);
-  oscillator.frequency.linearRampToValueAtTime(660, context.currentTime + 0.8);
-  const peak = Math.max(0, Math.min(100, volume)) / 100 * 0.22;
-  gain.gain.setValueAtTime(0, context.currentTime);
-  gain.gain.linearRampToValueAtTime(peak, context.currentTime + 0.05);
-  gain.gain.setValueAtTime(peak, context.currentTime + 0.95);
-  gain.gain.linearRampToValueAtTime(0, context.currentTime + 1.25);
   const panner = context.createStereoPanner();
   panner.pan.value = pan;
-  oscillator.connect(gain).connect(panner).connect(context.destination);
-  await context.resume();
-  oscillator.start();
-  oscillator.stop(context.currentTime + 1.3);
-  await new Promise((resolve) => oscillator.addEventListener("ended", resolve, { once: true }));
-  if (state.toneContext === context) state.toneContext = null;
-  await context.close().catch(() => {});
+  panner.connect(context.destination);
+  const peak = Math.max(0, Math.min(100, volume)) / 100 * 0.18;
+  const playPart = (start, end, fromHz, toHz, level, attack = 0.02) => {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const begins = context.currentTime + start;
+    const finishes = context.currentTime + end;
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(fromHz, begins);
+    oscillator.frequency.linearRampToValueAtTime(toHz, finishes);
+    gain.gain.setValueAtTime(0, begins);
+    gain.gain.linearRampToValueAtTime(peak * level, begins + attack);
+    gain.gain.setValueAtTime(peak * level, finishes - 0.06);
+    gain.gain.linearRampToValueAtTime(0, finishes);
+    oscillator.connect(gain).connect(panner);
+    oscillator.start(begins);
+    oscillator.stop(finishes + 0.01);
+    return oscillator;
+  };
+  try {
+    await context.resume();
+    playPart(0.05, 0.85, 440, 660, 1);
+    playPart(1.05, 1.78, 110, 180, 0.8);
+    playPart(1.85, 2.48, 180, 250, 0.8);
+    // Os avisos curtos combinam ataque agudo e grave; a soma fica abaixo do pico.
+    playPart(2.68, 2.91, 140, 165, 0.25, 0.008);
+    playPart(2.68, 2.91, 740, 740, 0.65, 0.008);
+    playPart(2.94, 3.19, 150, 185, 0.25, 0.008);
+    const last = playPart(2.94, 3.19, 988, 988, 0.65, 0.008);
+    const completed = await new Promise((resolve) => {
+      last.addEventListener("ended", () => resolve(true), { once: true });
+      setTimeout(() => resolve(false), 3600);
+    });
+    if (!completed) throw new Error("A reprodução foi interrompida. Refaça o teste de som.");
+  } finally {
+    if (state.toneContext === context) state.toneContext = null;
+    await context.close().catch(() => {});
+  }
 }
 
 async function startMicrophoneMeter() {
@@ -1946,12 +2084,12 @@ async function startMicrophoneMeter() {
 
 function openAudioTest() {
   const speaker = state.testChecklist.find((item) => item.id === "audio.speakers");
-  const played = new Set(speaker?.evidence?.source === "auto" ? ["esquerdo", "direito"] : []);
+  const played = new Set(speaker?.evidence?.source === "auto" && speaker.evidence.detail === audioSequenceEvidence ? ["esquerdo", "direito"] : []);
   qs("activeTestBody").innerHTML = `<div class="audio-stage">
     <section class="audio-card" aria-label="Teste dos alto-falantes">
-      <div class="audio-card-head"><div><span>01 · SAÍDA DE SOM</span><h4>Ouça o tom de teste</h4><p>Ajuste o volume deste teste e confirme os alto-falantes.</p></div><div class="audio-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="audio-card-head"><div><span>01 · SAÍDA DE SOM</span><h4>Ouça cada lado</h4><p>Cada reprodução inclui tom comum, graves de 110 a 250 Hz e dois avisos curtos. Ouça se há estalos, chiado ou som rachado; o grave pode ser discreto em notebooks.</p></div><div class="audio-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
       <div class="audio-volume-control"><button type="button" id="volumeDown" aria-label="Diminuir volume do teste">−</button><input id="testVolume" type="range" min="0" max="100" step="10" value="50" aria-label="Volume do tom de teste"><button type="button" id="volumeUp" aria-label="Aumentar volume do teste">+</button><output id="testVolumeValue" for="testVolume">50%</output></div>
-      <button type="button" class="audio-play" id="playToneLeft">Reproduzir lado esquerdo</button><button type="button" class="audio-play" id="playToneRight">Reproduzir lado direito</button><p id="toneStatus" aria-live="polite">Reproduza o tom nos dois lados e confirme o que ouviu no checklist.</p>
+      <div class="audio-side-buttons"><button type="button" class="audio-play" id="playToneLeft">Testar lado esquerdo</button><button type="button" class="audio-play" id="playToneRight">Testar lado direito</button></div><p id="toneStatus" aria-live="polite">Reproduza a sequência nos dois lados e confirme o que ouviu no checklist.</p>
     </section>
     <section class="audio-card audio-mic-card" aria-label="Teste do microfone"><div class="audio-card-head"><div><span>02 · ENTRADA DE VOZ</span><h4>Confira o microfone</h4><p>Fale normalmente e observe o nível abaixo.</p></div><button type="button" id="startMic">Ativar microfone</button></div><div class="mic-meter" role="meter" aria-label="Nível do microfone"><span id="micMeterFill"></span></div><p id="micStatus" aria-live="polite">O medidor será ativado com sua permissão.</p></section>
   </div>`;
@@ -1966,21 +2104,24 @@ function openAudioTest() {
   updateVolume();
   const playSide = async (side, pan) => {
     const button = qs(pan < 0 ? "playToneLeft" : "playToneRight");
-    button.disabled = true;
+    const buttons = [qs("playToneLeft"), qs("playToneRight")];
+    buttons.forEach((entry) => { entry.disabled = true; });
     button.closest(".audio-card").classList.add("playing");
     try {
-      if (Number(volume.value) <= 0) throw new Error("Aumente o volume do teste antes de reproduzir o tom.");
+      if (Number(volume.value) <= 0) throw new Error("Aumente o volume do teste antes de reproduzir a sequência.");
+      qs("toneStatus").textContent = `Reproduzindo tom, graves e avisos curtos no lado ${side}...`;
       await playTestTone(Number(volume.value), pan);
+      if (state.activeTest !== "audio") return;
       played.add(side);
-      qs("toneStatus").textContent = played.size === 2 ? "Tom reproduzido nos lados esquerdo e direito. Confirme o que ouviu no checklist." : `Tom reproduzido no lado ${side}. Teste o outro lado.`;
+      qs("toneStatus").textContent = played.size === 2 ? "Sequência reproduzida nos dois lados. Confirme se ouviu sem estalos ou distorção no checklist." : `Sequência reproduzida no lado ${side}. Teste o outro lado.`;
       if (played.size === 2 && speaker) {
-        speaker.evidence = { source: "auto", detail: "Tom reproduzido nos lados esquerdo e direito", at: new Date().toISOString() };
+        speaker.evidence = { source: "auto", detail: audioSequenceEvidence, at: new Date().toISOString() };
         invalidateTestConfirmation();
         renderHardwareChecklist();
       }
     }
-    catch (err) { testError(err.message || "Não foi possível reproduzir o som."); }
-    finally { button.disabled = false; button.closest(".audio-card")?.classList.remove("playing"); }
+    catch (err) { if (state.activeTest === "audio") testError(err.message || "Não foi possível reproduzir o som."); }
+    finally { buttons.forEach((entry) => { entry.disabled = false; }); button.closest(".audio-card")?.classList.remove("playing"); }
   };
   qs("playToneLeft").addEventListener("click", () => playSide("esquerdo", -1));
   qs("playToneRight").addEventListener("click", () => playSide("direito", 1));
@@ -2044,49 +2185,61 @@ function openTrackpadTest() {
 }
 
 function openUsbTest() {
-  qs("activeTestBody").innerHTML = '<div class="connector-test-guide usb-detection-guide"><h4>Verificação por porta USB</h4><p>Retire o dispositivo de teste, faça a leitura inicial e conecte-o em uma porta por vez. A detecção registra reconhecimento; confirme o funcionamento no checklist.</p><label for="usbPortTarget">Porta física testada</label><select id="usbPortTarget"></select><div class="usb-detection-actions"><button type="button" id="usbBaseline">1. Ler sem o dispositivo</button><button type="button" id="usbDetect">2. Detectar após conectar</button></div><p id="usbDetectionStatus" role="status">Aguardando leitura inicial. Se o Windows não informar a localização, use a verificação manual justificada no checklist.</p></div>';
+  state.usbPollCleanup?.();
+  qs("activeTestBody").innerHTML = '<div class="connector-test-guide usb-detection-guide"><h4>Verificação automática das portas USB</h4><p>Conecte o pendrive em cada porta, uma por vez, e aguarde o reconhecimento. As portas testadas entram na lista automaticamente. Ao terminar, confirme no checklist que conferiu todas as portas físicas.</p><div class="guide-actions"><label for="usbPortKind">Tipo da próxima porta</label><select id="usbPortKind"><option value="USB">USB-A</option><option value="USB-C">USB-C</option></select><button type="button" id="usbRescan">Verificar agora</button></div><p id="usbDetectionStatus" class="guide-status" role="status">Iniciando a leitura automática. Se o pendrive já está conectado, retire-o e conecte novamente.</p></div>';
   const checklist = state.testChecklist;
   const serial = String(state.info.serial || "").trim();
   const panel = qs("activeTestBody");
   const status = qs("usbDetectionStatus");
-  const target = qs("usbPortTarget");
+  const kindSelect = qs("usbPortKind");
   const current = () => state.activeTest === "usb" && state.testChecklist === checklist && state.testSessionSerial === serial && String(state.info.serial || "").trim() === serial && panel.contains(status);
-  const refreshPorts = () => {
-    const selected = target.value;
-    target.innerHTML = checklist.filter((item) => item.id.startsWith("usb.port-")).map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`).join("");
-    if (selected && [...target.options].some((option) => option.value === selected)) target.value = selected;
-  };
-  refreshPorts();
-  let baseline = null;
-  qs("usbBaseline").addEventListener("click", async () => {
+  let previous = null;
+  let inFlight = false;
+  const poll = async () => {
+    if (!current() || inFlight) return;
+    inFlight = true;
     try {
       const reading = await api("/api/usb-devices");
       if (!current()) return;
-      baseline = Array.isArray(reading.devices) ? reading.devices : [];
-      status.textContent = `Leitura inicial concluída (${baseline.length} dispositivos USB). Conecte o dispositivo na porta selecionada e detecte novamente.`;
-    } catch (error) { if (current()) status.textContent = `Leitura indisponível: ${error.message}. Use verificação manual justificada.`; }
-  });
-  qs("usbDetect").addEventListener("click", async () => {
-    if (!baseline) { status.textContent = "Faça primeiro a leitura sem o dispositivo de teste."; return; }
-    const targetId = target.value;
-    try {
-      const reading = await api("/api/usb-devices");
-      if (!current()) return;
-      const before = new Set(baseline.map((device) => `${device.instanceId}|${device.portKey}`));
-      const added = (reading.devices || []).filter((device) => device.instanceId && device.portKey && !before.has(`${device.instanceId}|${device.portKey}`));
-      const newLocations = new Set(added.map((device) => device.portKey));
-      if (newLocations.size !== 1) { status.textContent = newLocations.size ? "Dispositivos apareceram em mais de uma localização. Desconecte os outros e repita a leitura inicial." : "Nenhum dispositivo novo com localização física foi detectado. Repita ou registre a verificação manual justificada."; return; }
-      const device = added[0];
-      if (checklist.some((item) => item.id !== targetId && item.evidence?.source === "auto" && item.evidence.portKey === device.portKey)) { status.textContent = "Esta localização já foi usada em outra porta. Escolha a porta correta ou repita a leitura."; return; }
-      const item = checklist.find((entry) => entry.id === targetId);
-      if (!item) { refreshPorts(); status.textContent = "Selecione uma porta da lista e tente novamente."; return; }
+      const devices = Array.isArray(reading.devices) ? reading.devices : [];
+      if (previous === null) {
+        previous = devices;
+        status.textContent = "Monitoramento ativo. Conecte o pendrive em uma porta e aguarde; se ele já está conectado, retire-o e conecte novamente.";
+        return;
+      }
+      const before = new Set(previous.map((device) => `${device.instanceId}|${device.portKey}`));
+      const added = devices.filter((device) => device.isMassStorage === true && device.instanceId && device.portKey && !before.has(`${device.instanceId}|${device.portKey}`));
+      previous = devices;
+      const locations = [...new Set(added.map((device) => device.portKey))];
+      if (!locations.length) return;
+      if (locations.length !== 1) { status.textContent = "Mais de uma localização mudou ao mesmo tempo. Conecte apenas o pendrive, uma porta por vez."; return; }
+      const portKey = locations[0];
+      const known = checklist.find((item) => item.id.startsWith("usb.port-") && item.evidence?.source === "auto" && item.evidence.portKey === portKey);
+      if (known) { status.textContent = `${known.label} já foi reconhecida. Passe para outra porta.`; return; }
+      const ports = checklist.filter((item) => item.id.startsWith("usb.port-"));
+      const kind = kindSelect.value === "USB-C" ? "USB-C" : "USB";
+      let item = ports.find((entry) => entry.result === "pending" && !entry.evidence && entry.label.startsWith(`${kind} `));
+      if (!item) {
+        if (ports.length >= 32) { status.textContent = "Limite de 32 portas USB. Confira o checklist manualmente."; return; }
+        const number = Math.max(0, ...ports.map((entry) => Number(new RegExp(`^${kind} (\\d+)$`).exec(entry.label)?.[1] || 0))) + 1;
+        const nextId = Math.max(0, ...ports.map((entry) => Number(entry.id.slice("usb.port-".length)) || 0)) + 1;
+        item = { id: `usb.port-${nextId}`, testId: "usb", label: `${kind} ${number}`, result: "pending", notes: "" };
+        checklist.push(item);
+      }
       invalidateTestConfirmation();
-      item.evidence = { source: "auto", detail: `${device.name || "Dispositivo USB"} reconhecido na localização ${device.portKey}`, portKey: device.portKey, at: new Date().toISOString() };
-      status.textContent = `${item.label}: dispositivo reconhecido. Confirme no checklist se a porta funcionou.`;
-      renderHardwareChecklist(); renderTests();
-    } catch (error) { if (current()) status.textContent = `Detecção indisponível: ${error.message}. Use verificação manual justificada.`; }
-  });
-  return refreshPorts;
+      item.evidence = { source: "auto", detail: "Dispositivo USB conectado e reconhecido nesta porta.", portKey, at: new Date().toISOString() };
+      item.result = "passed";
+      checklist.find((entry) => entry.id === "usb.inventory").result = "pending";
+      renderHardwareChecklist(); renderTests(); renderActiveTestNavigation();
+      const testedCount = checklist.filter((entry) => entry.id.startsWith("usb.port-") && entry.result === "passed").length;
+      status.textContent = `${item.label} reconhecida e aprovada. ${testedCount} ${testedCount === 1 ? "porta testada" : "portas testadas"}. Conecte o pendrive na próxima porta.`;
+    } catch (error) { if (current()) status.textContent = `Leitura indisponível: ${error.message}. Use verificação manual justificada.`; }
+    finally { inFlight = false; }
+  };
+  qs("usbRescan").addEventListener("click", () => { void poll(); });
+  void poll();
+  const timer = setInterval(() => { void poll(); }, 1200);
+  state.usbPollCleanup = () => clearInterval(timer);
 }
 
 async function openTest(test) {
@@ -2102,7 +2255,7 @@ async function openTest(test) {
     keyboard: isWindowsPreview
       ? "Pressione todas as teclas. Em alguns notebooks, use Fn + F1, Fn + F2 etc. para testar as teclas de função."
       : "Pressione as teclas. No Mac, use Fn + F1, Fn + F2 etc. para testar as teclas de função.",
-    audio: "Ouça o tom de teste e confira se os alto-falantes funcionam sem distorção.",
+    audio: "Ouça tom, graves e avisos curtos nos dois lados. Reprove se houver estalos, chiado ou som rachado.",
     screen: "Alterne entre branco e preto. Confira se há pontos luminosos, linhas ou manchas na tela.",
     trackpad: isWindowsPreview
       ? "Mova o mouse ou use toda a superfície do touchpad, clique e faça rolagem."
@@ -2112,7 +2265,7 @@ async function openTest(test) {
   renderHardwareChecklist();
   renderActiveTestNavigation();
   if (test === "camera") await openCameraTest();
-  if (test === "keyboard") openKeyboardTest();
+  if (test === "keyboard") openKeyboardLayoutChooser();
   if (test === "audio") openAudioTest();
   if (test === "screen") {
     qs("activeTestBody").innerHTML = '<button type="button" class="secondary" id="reopenScreenTest">Reabrir teste de tela (branco/preto)</button>';
@@ -2121,36 +2274,53 @@ async function openTest(test) {
   }
   if (test === "trackpad") openTrackpadTest();
   if (test === "usb") openUsbTest();
-  if (["usb", "charger", "network", "hdmi"].includes(test)) qs("activeTestHelp").textContent = { usb: "Use um dispositivo USB conhecido em cada porta. Confira reconhecimento e uso; diferencie USB-A, USB-C e posição. Use +1 USB ou +1 USB-C para incluir as demais portas.", charger: "Teste cada conector de carregamento disponível no equipamento. Confira se todos funcionam e se os encaixes estão firmes, sem folga.", network: "Teste Ethernet e Wi-Fi separadamente. Anote conexão, acesso à rede local e à internet. A falta de internet deve ser diferenciada de defeito no adaptador.", hdmi: "Conecte um cabo HDMI e confira se a saída funciona e mantém a imagem estável. Anote eventual falha ou adaptador utilizado." }[test];
+  if (["usb", "charger", "network", "hdmi"].includes(test)) qs("activeTestHelp").textContent = { usb: "Conecte um pendrive em cada porta, uma por vez. O sistema registra as portas reconhecidas; confirme que todas as portas físicas foram verificadas.", charger: "Desconecte e reconecte o carregador. O sistema registra a mudança automaticamente; confira o funcionamento e a firmeza do conector.", network: "Teste Ethernet e Wi-Fi separadamente. Anote conexão, acesso à rede local e à internet. A falta de internet deve ser diferenciada de defeito no adaptador.", hdmi: "Conecte um cabo HDMI e confira se a saída funciona e mantém a imagem estável. Anote eventual falha ou adaptador utilizado." }[test];
   if (test === "charger") {
-    let disconnected = false;
-    qs("activeTestBody").insertAdjacentHTML("beforeend", '<div class="connector-test-guide"><p>Desconecte o carregador e registre a leitura. Depois conecte-o e registre novamente.</p><button type="button" id="powerDisconnected">1. Ler desconectado</button> <button type="button" id="powerConnected">2. Ler conectado</button><p id="powerStatus" role="status">Aguardando a primeira leitura.</p></div>');
+    state.powerPollCleanup?.();
+    qs("activeTestBody").insertAdjacentHTML("beforeend", '<div class="connector-test-guide power-detection-guide"><h4>Detecção automática do carregador</h4><p>Desconecte e reconecte o carregador. O Windows registrará a mudança automaticamente; depois confira no checklist se o encaixe está firme.</p><p id="powerStatus" class="guide-status" role="status">Iniciando o monitoramento da alimentação.</p></div>');
     const checklist = state.testChecklist;
     const serial = String(state.info.serial || "").trim();
     const panel = qs("activeTestBody");
     const status = qs("powerStatus");
     const isCurrent = () => state.activeTest === "charger" && state.testChecklist === checklist && state.testSessionSerial === serial && String(state.info.serial || "").trim() === serial && panel.contains(status);
-    qs("powerDisconnected").addEventListener("click", async () => {
-      try { const reading = await api("/api/power-status"); if (!isCurrent()) return; disconnected = reading.lineStatus === "Offline"; status.textContent = disconnected ? "Alimentação por bateria detectada. Reconecte o carregador." : "O Windows não detectou alimentação por bateria. Confira se o carregador foi desconectado."; }
-      catch (error) { if (isCurrent()) status.textContent = `${error.message} Você pode registrar a verificação manual com justificativa.`; }
-    });
-    qs("powerConnected").addEventListener("click", async () => {
-      if (!disconnected) { if (isCurrent()) status.textContent = "Registre primeiro a alimentação por bateria."; return; }
+    let previousLine = null;
+    let inFlight = false;
+    const poll = async () => {
+      if (!isCurrent() || inFlight) return;
+      inFlight = true;
       try {
         const reading = await api("/api/power-status");
         if (!isCurrent()) return;
-        if (reading.lineStatus !== "Online") { status.textContent = "O Windows ainda não detecta alimentação pela tomada."; return; }
-        const item = state.testChecklist.find((entry) => entry.id === "charger.connectors");
-        if (item) { invalidateTestConfirmation(); item.evidence = { source: "auto", detail: "Alimentação mudou de bateria para tomada após reconectar o carregador", at: new Date().toISOString() }; renderHardwareChecklist(); renderTests(); }
-        status.textContent = "Conexão do carregador detectada. Confirme o funcionamento e a firmeza no checklist.";
+        const line = reading.lineStatus;
+        if (line === "Offline") {
+          status.textContent = "Alimentação por bateria detectada. Reconecte o carregador.";
+        } else if (line === "Online" && previousLine === "Offline") {
+          const item = checklist.find((entry) => entry.id === "charger.connectors");
+          if (item && item.result === "pending") {
+            invalidateTestConfirmation();
+            item.evidence = { source: "auto", detail: "Alimentação mudou de bateria para tomada após reconectar o carregador", at: new Date().toISOString() };
+            item.result = "passed";
+            renderHardwareChecklist(); renderTests(); renderActiveTestNavigation();
+          }
+          status.textContent = "Reconexão detectada e aprovada. Confira a firmeza do conector no checklist.";
+        } else if (line === "Online") {
+          status.textContent = "Carregador conectado. Desconecte e reconecte uma vez para comprovar a mudança.";
+        } else {
+          status.textContent = "Estado da alimentação indisponível. Se testou fisicamente, registre a verificação manual com justificativa.";
+        }
+        previousLine = line;
       } catch (error) { if (isCurrent()) status.textContent = `${error.message} Você pode registrar a verificação manual com justificativa.`; }
-    });
+      finally { inFlight = false; }
+    };
+    void poll();
+    const timer = setInterval(() => { void poll(); }, 1200);
+    state.powerPollCleanup = () => clearInterval(timer);
   }
   if (test === "network") {
     const checklist = state.testChecklist;
     const serial = String(state.info.serial || "").trim();
     const panel = qs("activeTestBody");
-    let stage = 0;
+    let stage = checklist.find((entry) => entry.id === "network.ethernet")?.evidence?.source === "auto" ? 1 : 0;
     let pollTimer = null;
     const kinds = ["ethernet", "wifi"];
     const names = ["Ethernet", "Wi-Fi"];
@@ -2160,7 +2330,8 @@ async function openTest(test) {
       if (pollTimer) clearInterval(pollTimer);
       const kind = kinds[stage], name = names[stage], item = currentItem();
       const detected = item?.evidence?.source === "auto" && item.evidence.detail.startsWith(`Interface ${kind} conectada:`);
-      panel.innerHTML = `<section class="network-step" aria-labelledby="networkStepTitle"><div class="network-step-head"><span>ETAPA ${stage + 1} DE 2</span><h4 id="networkStepTitle">${stage === 0 ? "Conecte o cabo de rede" : "Conecte-se ao Wi-Fi"}</h4><p>${stage === 0 ? "Conecte um cabo Ethernet e aguarde o Windows obter um endereço de rede." : "Selecione a rede sem fio no Windows e aguarde a conexão."}</p></div><div class="network-step-reading"><button type="button" id="detectNetwork">Verificar ${name}</button><p id="networkStatus" role="status">${escapeHtml(message || (detected ? `Conexão verificada: ${item.evidence.detail}. Confirme se conseguiu acessar a rede.` : "Aguardando leitura automática."))}</p></div><div class="network-step-decisions"><p>A conexão foi testada e funcionou?</p><button type="button" data-network-result="passed" ${detected || item?.evidence?.source === "manual" ? "" : "disabled"}>Aprovado</button><button type="button" data-network-result="failed">Reprovado</button><button type="button" data-network-result="not_applicable">Esta máquina não possui ${name}</button></div><div class="network-step-nav">${stage ? '<button type="button" data-network-stage="previous" class="secondary">← Ethernet</button>' : ""}<button type="button" data-network-stage="next" class="secondary" ${stage === 0 ? "" : "disabled"}>${stage === 0 ? "Próxima etapa: Wi-Fi →" : "Etapas de rede concluídas"}</button></div></section>`;
+      const ethernetPending = stage === 1 && checklist.find((entry) => entry.id === "network.ethernet")?.result === "pending" && checklist.find((entry) => entry.id === "network.ethernet")?.evidence?.source === "auto";
+      panel.innerHTML = `<section class="network-step" aria-labelledby="networkStepTitle"><div class="network-step-head"><span>ETAPA ${stage + 1} DE 2</span><h4 id="networkStepTitle">${stage === 0 ? "Conecte o cabo de rede" : "Conecte-se ao Wi-Fi"}</h4><p>${stage === 0 ? "Conecte um cabo Ethernet e aguarde o Windows obter um endereço de rede." : "Selecione a rede sem fio no Windows e aguarde a conexão."}</p>${ethernetPending ? '<p class="network-confirm-reminder">Ethernet detectada. Confirme no checklist se o acesso à rede funcionou.</p>' : ""}</div><div class="network-step-reading"><button type="button" id="detectNetwork">Verificar ${name}</button><p id="networkStatus" role="status">${escapeHtml(message || (detected ? `Conexão verificada: ${item.evidence.detail}. Confirme se conseguiu acessar a rede.` : "Aguardando leitura automática."))}</p></div><div class="network-step-decisions"><p>A conexão foi testada e funcionou?</p><button type="button" data-network-result="passed" ${detected || item?.evidence?.source === "manual" ? "" : "disabled"}>Aprovado</button><button type="button" data-network-result="failed">Reprovado</button><button type="button" data-network-result="not_applicable">Esta máquina não possui ${name}</button></div><div class="network-step-nav">${stage ? '<button type="button" data-network-stage="previous" class="secondary">← Ethernet</button>' : ""}<button type="button" data-network-stage="next" class="secondary" ${stage === 0 ? "" : "disabled"}>${stage === 0 ? "Próxima etapa: Wi-Fi →" : "Etapas de rede concluídas"}</button></div></section>`;
       const status = qs("networkStatus");
       qs("detectNetwork").addEventListener("click", async () => {
         const button = qs("detectNetwork"); button.disabled = true;
@@ -2169,14 +2340,22 @@ async function openTest(test) {
           if (!isCurrent(status) || kinds[stage] !== kind) return;
           const connected = (reading.interfaces || []).find((entry) => entry.kind === kind && entry.connected);
           if (!connected) {
-            if (item?.evidence?.source === "auto") { invalidateTestConfirmation(); delete item.evidence; if (item.result === "passed") item.result = "pending"; renderHardwareChecklist(); renderTests(); }
-            drawStage(`${name} sem conexão detectada. Confira o cabo, a rede e o adaptador; você pode registrar uma verificação manual no checklist.`);
+            const present = (reading.interfaces || []).find((entry) => entry.kind === kind);
+            const message = present ? `${name} identificado: ${present.name}. Ainda sem conexão; confira o cabo ou conecte-se à rede.` : `Nenhum adaptador ${name} identificado pelo Windows. Confira o dispositivo antes de marcar "não se aplica".`;
+            if (item?.evidence?.source === "auto") {
+              invalidateTestConfirmation(); delete item.evidence; if (item.result === "passed") item.result = "pending";
+              renderHardwareChecklist(); renderTests(); drawStage(message);
+            } else { status.textContent = message; button.disabled = false; }
             return;
           }
           invalidateTestConfirmation();
           item.evidence = { source: "auto", detail: `Interface ${kind} conectada: ${connected.name}; IP ${connected.ip}`, at: new Date().toISOString() };
           renderHardwareChecklist(); renderTests();
-          drawStage(`${name} verificado: ${connected.name} · IP ${connected.ip}. Confirme o acesso observado antes de aprovar.`);
+          if (stage === 0) {
+            stage = 1;
+            drawStage();
+            qs("detectNetwork").click();
+          } else drawStage(`${name} verificado: ${connected.name} · IP ${connected.ip}. Confirme o acesso observado antes de aprovar.`);
         } catch (error) { if (isCurrent(status)) { status.textContent = `${error.message} Se funciona, registre a verificação manual com justificativa no checklist.`; button.disabled = false; } }
       });
       panel.querySelectorAll("[data-network-result]").forEach((button) => button.addEventListener("click", () => {
@@ -2192,17 +2371,18 @@ async function openTest(test) {
         renderHardwareChecklist(); renderTests();
         drawStage(`${name}: ${window.CAIJ_TEST_CHECKLIST.resultLabels[result]}. ${stage === 0 ? "Avance para o Wi-Fi." : "Revise o checklist antes de confirmar o relatório."}`);
       }));
-      panel.querySelectorAll("[data-network-stage]").forEach((button) => button.addEventListener("click", () => { stage = button.dataset.networkStage === "next" ? 1 : 0; drawStage(); }));
+      panel.querySelectorAll("[data-network-stage]").forEach((button) => button.addEventListener("click", () => { stage = button.dataset.networkStage === "next" ? 1 : 0; drawStage(); qs("detectNetwork").click(); }));
       if (typeof setInterval === "function" && item?.result === "pending" && !item.evidence) {
         pollTimer = setInterval(() => {
           if (!isCurrent(status)) { clearInterval(pollTimer); return; }
           const button = qs("detectNetwork");
           if (!button.disabled) button.click();
-        }, 2500);
+        }, 1200);
       }
     };
     state.networkPollCleanup = () => { if (pollTimer) clearInterval(pollTimer); };
     drawStage();
+    qs("detectNetwork").click();
   }
   qs("testWorkspace").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -2247,7 +2427,7 @@ function inferEquipmentType(product, device3u = state.device3u) {
   const description = productDescription(product);
   if (/\b(MONITOR|DISPLAY|TELA)\b/i.test(description)) return "Monitor";
   if (/^\s*(?:CPU|DESKTOP|MINI\s*DESKTOP)\b|\b(MINI\s*PC|OPTIPLEX|PRODESK|ELITEDESK)\b/i.test(description)) return "Desktop";
-  if (/\b(IPHONE|IPAD|SMARTPHONE|CELULAR|TABLET)\b/i.test(description)) return "Celular";
+  if (/\b(IPHONE|IPAD|SMARTPHONE|CELULAR|TABLET|GALAXY(?!\s*BOOK)|MOTOROLA|REDMI|POCO|PIXEL|XIAOMI)\b/i.test(description)) return "Celular";
   if (device3u) return "Celular";
   return "Notebook";
 }
@@ -2294,29 +2474,79 @@ async function import3uToolsDevice(button) {
 }
 
 function labelContextFromCreate(body) {
-  const equipmentType = inferEquipmentType(body.produto, body.device3u);
+  const equipmentType = body.equipmentType || inferEquipmentType(body.produto, body.device3u);
   const description = productDescription(body.produto);
-  const info = { ...state.info, serial: body.serial };
+  const info = { ...(body.info || state.info), serial: body.serial };
   if (equipmentType === "Monitor") {
     Object.assign(info, {
-      modelo: description || "Monitor",
+      modelo: info.modelo || description || "Monitor",
       cpu: "",
       gpu: "",
       ram: "",
       disco: "",
       bateria: "",
-      monitorTamanho: state.info.monitorTamanho || monitorSizeFromDescription(description),
-      monitorEntradas: state.info.monitorEntradas || "",
+      monitorTamanho: info.monitorTamanho || monitorSizeFromDescription(description),
+      monitorEntradas: info.monitorEntradas || "",
     });
   } else if (equipmentType === "Desktop") {
-    info.modelo = description || info.modelo || "Desktop";
+    info.modelo = info.modelo || description || "Desktop";
     info.bateria = "";
   } else if (equipmentType === "Celular" && body.device3u) {
-    info.modelo = body.device3u.modelo || description || info.modelo;
-  } else if (equipmentType === "Celular" && state.equipmentType !== "Celular") {
-    Object.assign(info, { modelo: description, cpu: "", gpu: "", ram: "", disco: "", bateria: "", imei: "", ciclos: "" });
+    info.modelo = info.modelo || body.device3u.modelo || description;
+  } else if (equipmentType === "Celular") {
+    info.modelo = info.modelo || description;
   }
+  if (equipmentType === "Celular" && !body.info && state.equipmentType !== "Celular") {
+    Object.assign(info, { ram: "", disco: "", bateria: "", imei: "", ciclos: "" });
+  }
+  if (equipmentType === "Celular") { info.cpu = ""; info.gpu = ""; }
   return { info, equipmentType };
+}
+
+function createInfoFromForm() {
+  const type = qs("createEquipmentType").value;
+  const base = ["Notebook", "Desktop"].includes(type) && type === state.hostEquipmentType ? (state.hostInfo || {}) : {};
+  const info = {
+    ...base, modelo: qs("createModel").value.trim(), serial: qs("createSerial").value.trim(),
+    imei: "", ciclos: "", monitorTamanho: "", monitorEntradas: "",
+  };
+  if (type === "Celular") Object.assign(info, {
+    cpu: "", gpu: "", imei: qs("createImei").value.trim(),
+    disco: qs("createStorage").value.trim(), ram: qs("createRam").value.trim(),
+    bateria: qs("createBattery").value.trim(), ciclos: qs("createCycles").value.trim(),
+  });
+  if (type === "Monitor") Object.assign(info, {
+    cpu: "", gpu: "", ram: "", disco: "", bateria: "", imei: "", ciclos: "",
+    monitorTamanho: qs("createMonitorSize").value.trim(),
+    monitorEntradas: qs("createMonitorInputs").value.trim(),
+  });
+  return info;
+}
+
+function updateCreateEquipmentType() {
+  const type = qs("createEquipmentType").value;
+  const computer = type === "Notebook" || type === "Desktop";
+  const choosing = state.createOs.choosingType || !type;
+  qs("createTypeGate").classList.toggle("hidden", !choosing);
+  qs("createSelectedType").classList.toggle("hidden", choosing);
+  qs("createFlowRail").classList.toggle("hidden", choosing);
+  qs("createOsContent").classList.toggle("hidden", choosing);
+  qs("createConfirmSummary").classList.toggle("hidden", choosing);
+  qs("createOsActions").classList.toggle("hidden", choosing);
+  qs("createSelectedTypeName").textContent = type === "Celular" ? "Celular / tablet" : type;
+  document.querySelectorAll("[data-create-type]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.createType === type)));
+  qs("createMobileFields").classList.toggle("hidden", type !== "Celular");
+  qs("createMonitorFields").classList.toggle("hidden", type !== "Monitor");
+  qs("deviceImport").classList.toggle("hidden", !isWindowsPreview || type !== "Celular");
+  qs("currentConfigCard").classList.toggle("hidden", !isWindowsPreview || !computer);
+  qs("createServiceChecklist").classList.toggle("hidden", !computer);
+  if (!computer) qs("createServiceChecklist").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
+  qs("automaticObservationHint").textContent = computer
+    ? "Data, horário, técnico, configuração e avaliação estética confirmada desta serial serão incluídos automaticamente."
+    : "Data, horário, técnico e dados informados deste equipamento serão incluídos automaticamente.";
+  renderCurrentConfig();
+  renderObservationPreviews();
+  updateCreateOsState();
 }
 
 function applyGradeFromReference(reference) {
@@ -2359,15 +2589,20 @@ function sortProductsWithTFirst(products) {
 }
 
 function updateCreateOsState() {
+  const selectedGrade = qs("createReference").value;
+  qs("createGradeOptions").querySelectorAll("button[data-create-grade]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.createGrade === selectedGrade));
+  });
   const other = qs("otherTechnician").value.trim();
   const technician = state.createOs.technician === "Outro" ? other : state.createOs.technician;
   qs("createConfirmSummary").textContent = state.createOs.product ? `${productLabel(state.createOs.product)} · Serial: ${qs("createSerial").value.trim() || "não informada"} · ${qs("createReference").value}` : "Selecione o produto e confira a serial antes de cadastrar.";
   const gradeError = window.CAIJ_OBSERVATION.validateGradeDetail(qs("createReference").value, qs("createObservation").value);
-  const ready = state.deviceReading === 'ready' && Boolean(technician && state.createOs.product && qs("createSerial").value.trim()) && !gradeError;
+  const ready = state.deviceReading === 'ready' && Boolean(qs("createEquipmentType").value && !state.createOs.choosingType && technician && state.createOs.product && hasUsefulValue(qs("createModel").value) && hasUsefulValue(qs("createSerial").value)) && !gradeError;
   qs("submitCreateOs").disabled = !ready;
-  qs("createOsStatus").textContent = gradeError || (state.createOs.product
-    ? `Selecionado: ${productLabel(state.createOs.product)}`
-    : "Selecione o técnico e o produto.");
+  qs("createOsStatus").textContent = gradeError || (!state.createOs.product ? "Selecione o técnico e o produto."
+    : !hasUsefulValue(qs("createModel").value) ? "Informe o modelo deste equipamento."
+    : !hasUsefulValue(qs("createSerial").value) ? "Informe a serial deste equipamento."
+    : `Selecionado: ${productLabel(state.createOs.product)}`);
   updateGradeObservationRequirements();
 }
 
@@ -2375,23 +2610,55 @@ function openCreateOs() {
   const hadImportedDevice = Boolean(state.device3u);
   state.createOs.technician = "";
   state.createOs.product = null;
+  state.createOs.typeManuallySelected = false;
+  state.createOs.choosingType = true;
+  state.createOs.autoModel = "";
   state.device3u = null;
   state.awaitingDeviceImport = hadImportedDevice;
   qs("technicianGrid").querySelectorAll("button").forEach((button) => button.classList.remove("active"));
   qs("otherTechnician").value = "";
   qs("otherTechnician").classList.add("hidden");
-  qs("productSearch").value = hadImportedDevice ? "" : (state.info.modelo || "");
-  qs("createSerial").value = hadImportedDevice ? "" : (state.info.serial || "");
+  qs("createEquipmentType").value = "";
+  qs("createModel").value = "";
+  qs("productSearch").value = "";
+  qs("createSerial").value = "";
+  ["createImei", "createStorage", "createRam", "createBattery", "createCycles", "createMonitorSize", "createMonitorInputs"].forEach((id) => { qs(id).value = ""; });
   qs("createObservation").value = "";
   qs("createServiceChecklist").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
   qs("productResults").innerHTML = "<p>Pesquise e selecione um produto.</p>";
   const currentOs = osNumberFromInput();
   qs("createCurrentOs").value = currentOs ? `C${String(currentOs).padStart(6, "0")}` : "";
-  renderCurrentConfig();
-  updateCreateOsState();
-  renderObservationPreviews();
+  updateCreateEquipmentType();
   showAppView("createOs");
   scheduleSerialOsLookup();
+}
+
+function selectCreateEquipmentType(type) {
+  if (!["Notebook", "Desktop", "Celular", "Monitor"].includes(type)) return;
+  const changed = qs("createEquipmentType").value !== type;
+  qs("createEquipmentType").value = type;
+  state.createOs.choosingType = false;
+  state.createOs.typeManuallySelected = true;
+  if (changed) {
+    state.createOs.product = null;
+    state.createOs.autoModel = "";
+    state.device3u = null;
+    ["createImei", "createStorage", "createRam", "createBattery", "createCycles", "createMonitorSize", "createMonitorInputs"].forEach((id) => { qs(id).value = ""; });
+    qs("productSearch").value = "";
+    qs("productResults").innerHTML = "<p>Pesquise e selecione um produto.</p>";
+    qs("createModel").value = "";
+    qs("createSerial").value = "";
+    if (type === state.hostEquipmentType && !state.awaitingDeviceImport && state.hostInfo) {
+      qs("createModel").value = state.hostInfo.modelo || "";
+      qs("createSerial").value = state.hostInfo.serial || "";
+      qs("productSearch").value = state.hostInfo.modelo || "";
+    }
+    qs("createServiceChecklist").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
+    if (!["Notebook", "Desktop"].includes(type)) qs("createReference").value = "GRADE A";
+  }
+  updateCreateEquipmentType();
+  scheduleSerialOsLookup();
+  qs("productSearch").focus();
 }
 
 function closeCreateOs() {
@@ -2414,7 +2681,22 @@ function renderProductResults(products) {
   container.querySelectorAll("button").forEach((button) => {
     button.addEventListener("click", () => {
       state.createOs.product = orderedProducts[Number(button.dataset.productIndex)];
-      renderCurrentConfig();
+      if (!state.createOs.typeManuallySelected) {
+        const type = inferEquipmentType(state.createOs.product, null);
+        if (type !== qs("createEquipmentType").value) {
+          qs("createEquipmentType").value = type;
+          if (type === "Celular" || type === "Monitor") {
+            qs("createSerial").value = "";
+            qs("createModel").value = "";
+            qs("createReference").value = "GRADE A";
+          }
+        }
+      }
+      if (!qs("createModel").value.trim() || qs("createModel").value === state.createOs.autoModel) {
+        qs("createModel").value = productDescription(state.createOs.product);
+        state.createOs.autoModel = qs("createModel").value;
+      }
+      updateCreateEquipmentType();
       container.querySelectorAll("button").forEach((item) => item.classList.toggle("active", item === button));
       updateCreateOsState();
     });
@@ -2457,7 +2739,10 @@ async function loadState() {
 }
 
 function deviceInfoText() {
-  return fields
+  const keys = state.equipmentType === "Celular" ? ["modelo", "serial", "imei", "disco", "ram", "bateria", "ciclos"]
+    : state.equipmentType === "Monitor" ? ["modelo", "serial", "monitorTamanho", "monitorEntradas"]
+    : state.equipmentType === "Desktop" ? ["modelo", "serial", "cpu", "gpu", "ram", "disco"] : fields;
+  return keys
     .map((key) => `${labels[key]}: ${state.info[key] || "N/A"}`)
     .join("\n");
 }
@@ -2490,25 +2775,44 @@ async function copyDeviceInfo() {
   setStatus("Ficha técnica copiada.", "ok");
 }
 
+// Avaliação estética em página própria (Menu → Testes → Avaliação estética → Cadastrar rastreador → Etiquetas).
+function mountAestheticPage() {
+  if (!state.aestheticRecord) state.aestheticRecord = window.CAIJ_AESTHETIC_TRIAGE.createRecord();
+  qs("aestheticGradeDialog")?.close();
+  window.CAIJ_AESTHETIC_TRIAGE.mount(qs("aestheticTriage"), state.aestheticRecord, (record) => {
+    state.aestheticRecord = record;
+    try { localStorage.setItem(`caij:aesthetic:${state.testSessionSerial}`, JSON.stringify(record)); } catch (_) {}
+    renderOperationalDashboard();
+  }, { model: state.info?.modelo, onConfirmed: (record) => {
+    qs("aestheticGradeDialog")?.close();
+    const status = window.CAIJ_AESTHETIC_TRIAGE.gradeStatus(record);
+    applyAestheticGrade(status.grade);
+    openCreateOs();
+    setStatus(`Grade ${status.grade} confirmada e aplicada em Cadastrar rastreador e Etiquetas.`, "ok");
+  } });
+}
+
+// A grade confirmada na avaliação estética vira a referência do cadastro e a grade da etiqueta.
+function applyAestheticGrade(grade) {
+  if (!/^[ABCD]$/.test(String(grade || ""))) return;
+  qs("createReference").value = `GRADE ${grade}`;
+  applyGradeFromReference(`GRADE ${grade}`);
+  updateCreateOsState();
+  renderObservationPreviews();
+  renderPreview();
+  renderOperationalDashboard();
+}
+
+function openAestheticPage() {
+  closeScreenTest();
+  stopActiveTest();
+  showAppView("aesthetic");
+}
+
 function wireControls() {
-  qs("openAestheticTriage").addEventListener("click", () => {
-    if (!state.aestheticRecord) state.aestheticRecord = window.CAIJ_AESTHETIC_TRIAGE.createRecord();
-    stopActiveTest();
-    qs("testPanel").classList.add("hidden");
-    qs("testReviewPanel").classList.add("hidden");
-    qs("aestheticTriage").classList.remove("hidden");
-    window.CAIJ_AESTHETIC_TRIAGE.mount(qs("aestheticTriage"), state.aestheticRecord, (record) => {
-      state.aestheticRecord = record;
-      try { localStorage.setItem(`caij:aesthetic:${state.testSessionSerial}`, JSON.stringify(record)); } catch (_) {}
-      invalidateTestConfirmation();
-      renderTests();
-    });
-  });
+  qs("openAesthetic").addEventListener("click", openAestheticPage);
   qs("aestheticTriage").addEventListener("click", (event) => {
-    if (!event.target.closest("#closeAestheticTriage")) return;
-    qs("aestheticTriage").classList.add("hidden");
-    qs("testPanel").classList.remove("hidden");
-    renderTests();
+    if (event.target.closest("#closeAestheticTriage")) qs("openTests").click();
   });
   qs("printHistorySearch").addEventListener("input", renderPrintHistory);
   qs("printHistoryList").addEventListener("click", (event) => { const button = event.target.closest("[data-review-print]"); if (button) openHistoryReview(Number(button.dataset.reviewPrint)); });
@@ -2545,6 +2849,11 @@ function wireControls() {
   });
 
   qs("editToggle").addEventListener("click", () => {
+    if (!["Notebook", "Desktop"].includes(state.equipmentType)) {
+      showAppView("labels");
+      setLabelEditorOpen(true);
+      return;
+    }
     qs("deviceRead").classList.toggle("hidden");
     qs("deviceRead").parentElement.classList.toggle("hidden");
     qs("editForm").classList.toggle("hidden");
@@ -2590,8 +2899,8 @@ function wireControls() {
       await copyText(report);
       try { localStorage.setItem("caij:mac-tests-observation", report); } catch (_) {}
     }
-    closeTestsPanel();
-    setStatus("Relatório confirmado e disponível para o cadastro do rastreador.", "ok");
+    if (testsOnlyMode) await closeTestsPanel();
+    else { openAestheticPage(); setStatus("Relatório confirmado. Agora avalie o estado estético do equipamento.", "ok"); }
   });
   qs("hardwareChecklistItems").addEventListener("click", (event) => {
     const removeId = event.target.closest("[data-usb-remove]")?.dataset.usbRemove;
@@ -2758,10 +3067,16 @@ function wireControls() {
   qs("includeOs").addEventListener("change", updatePrintOsAvailability);
   qs("labelEquipmentType").addEventListener("change", async (event) => {
     const equipmentType = event.currentTarget.value;
+    const isComputer = ["Notebook", "Desktop"].includes(equipmentType);
+    const info = isComputer ? { ...(state.hostInfo || state.info), imei: "", ciclos: "", monitorTamanho: "", monitorEntradas: "" }
+      : { modelo: "", serial: "", cpu: "", gpu: "", ram: "", disco: "", bateria: "", imei: "", ciclos: "", monitorTamanho: "", monitorEntradas: "" };
     state.equipmentType = equipmentType;
+    state.info = info;
+    if (!["Notebook", "Desktop"].includes(equipmentType)) qs("labelServiceChecklist").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
     renderPreview();
+    renderObservationPreviews();
     try {
-      const data = await api("/api/info", { info: state.info, equipmentType });
+      const data = await api("/api/info", { info, equipmentType });
       applyState(data);
       setStatus(`Etiqueta adaptada para ${event.currentTarget.selectedOptions[0].textContent}.`, "ok");
     } catch (err) {
@@ -2801,6 +3116,12 @@ function wireControls() {
   qs("obs").addEventListener("input", () => { renderObservationPreviews(); renderOperationalDashboard(); });
   qs("createObservation").addEventListener("input", () => { renderObservationPreviews(); updateCreateOsState(); });
   qs("createReference").addEventListener("change", () => { updateCreateOsState(); renderObservationPreviews(); });
+  qs("createGradeOptions").querySelectorAll("button[data-create-grade]").forEach((button) => {
+    button.addEventListener("click", () => {
+      qs("createReference").value = button.dataset.createGrade;
+      qs("createReference").dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
   ["labelServiceChecklist", "createServiceChecklist"].forEach((id) => {
     qs(id).addEventListener("change", () => { renderObservationPreviews(); renderOperationalDashboard(); });
   });
@@ -2819,8 +3140,18 @@ function wireControls() {
     });
   });
   qs("otherTechnician").addEventListener("input", () => { updateCreateOsState(); renderObservationPreviews(); });
+  document.querySelectorAll("[data-create-type]").forEach((button) => {
+    button.addEventListener("click", () => selectCreateEquipmentType(button.dataset.createType));
+  });
+  qs("changeCreateType").addEventListener("click", () => {
+    state.createOs.choosingType = true;
+    updateCreateEquipmentType();
+    qs("createTypeGate").querySelector(`[data-create-type="${qs("createEquipmentType").value}"]`)?.focus();
+  });
+  qs("createModel").addEventListener("input", () => { state.createOs.autoModel = ""; updateCreateOsState(); });
   qs("createSerial").addEventListener("input", () => {
     updateCreateOsState();
+    renderObservationPreviews();
     scheduleSerialOsLookup();
   });
 
@@ -2854,13 +3185,13 @@ function wireControls() {
     });
     qs("applyConfigEditor").addEventListener("click", async () => {
       const info = {
-        ...state.info,
+        ...(state.hostInfo || state.info),
         cpu: qs("configCpu").value.trim(),
         disco: normalizeStorage(qs("configDisk").value),
         ram: qs("configRam").value.trim(),
         gpu: qs("configGpu").value.trim(),
       };
-      const data = await api("/api/info", { info });
+      const data = await api("/api/info", { info, equipmentType: qs("createEquipmentType").value });
       applyState(data);
       qs("configInlineEditor").classList.add("hidden");
       setStatus("Configuração atualizada para o cadastro do rastreador.", "ok");
@@ -2870,11 +3201,18 @@ function wireControls() {
       qs("createOsStatus").textContent = "Consultando o 3uTools deste computador...";
       try {
         const device = await import3uToolsDevice(button);
+        state.createOs.typeManuallySelected = true;
+        qs("createEquipmentType").value = "Celular";
+        qs("createModel").value = device.modelo || "";
         qs("createSerial").value = device.serial || "";
+        qs("createImei").value = device.imei || "";
+        qs("createStorage").value = device.armazenamento || "";
+        qs("createRam").value = device.ram || "";
+        qs("createBattery").value = device.bateria || "";
+        qs("createCycles").value = Number(device.ciclos) > 0 ? String(device.ciclos) : "";
         scheduleSerialOsLookup();
         qs("productSearch").value = device.modelo || "iPhone";
-        renderCurrentConfig();
-        updateCreateOsState();
+        updateCreateEquipmentType();
         qs("createOsStatus").textContent = `${device.modelo} lido. Buscando o produto correspondente...`;
         qs("searchProducts").click();
       } catch (error) {
@@ -2903,9 +3241,9 @@ function wireControls() {
       detalheGrade: qs("createObservation").value.trim(),
       produto: state.createOs.product,
       servicos: [],
-      info: state.info,
-      equipmentType: state.equipmentType,
-      device3u: state.device3u,
+      info: createInfoFromForm(),
+      equipmentType: qs("createEquipmentType").value,
+      device3u: qs("createEquipmentType").value === "Celular" ? state.device3u : null,
     };
     const labelContext = labelContextFromCreate(body);
     body.info = labelContext.info;
@@ -2946,10 +3284,19 @@ function wireControls() {
     }
     const printButton = qs("printBtn");
     if (printButton.disabled || state.deviceReading !== 'ready') return;
+    // Alerta antes de imprimir sem os testes confirmados para esta serial.
+    if (["Notebook", "Desktop"].includes(state.equipmentType) && !state.printWithoutTestsAllowed && !testsDoneForCurrentDevice()) {
+      qs("printWithoutTestsSerial").textContent = String(state.info.serial || "").trim() || "sem serial";
+      qs("printWithoutTestsDialog").showModal();
+      qs("printWithoutTestsGoTests").focus();
+      return;
+    }
+    state.printWithoutTestsAllowed = false;
     const printedOs = Number(String(qs("printOsInput").value || "").replace(/\D/g, "") || osNumberFromInput());
     const body = {
       grade: gradeValue(),
       obs: observationText("labelServiceChecklist", "obs", true),
+      syncObservation: observationText("labelServiceChecklist", "obs"),
       detalheGrade: qs("obs").value.trim(),
       includeOs: qs("includeOs").checked,
       osNumero: printedOs,
@@ -2998,6 +3345,16 @@ function wireControls() {
     }
   });
   qs("checkPrintConnections").addEventListener("click", checkPrintConnections);
+  qs("printWithoutTestsGoTests").addEventListener("click", () => {
+    qs("printWithoutTestsDialog").close();
+    qs("openTests").click();
+  });
+  qs("printWithoutTestsCancel").addEventListener("click", () => qs("printWithoutTestsDialog").close());
+  qs("printWithoutTestsConfirm").addEventListener("click", () => {
+    qs("printWithoutTestsDialog").close();
+    state.printWithoutTestsAllowed = true;
+    qs("printBtn").click();
+  });
   qs("fullscreenBtn").addEventListener("click", async () => {
     try {
       if (document.fullscreenElement) {

@@ -37,6 +37,13 @@
     return items;
   }
 
+  function evidenceText(item) {
+    if (/^usb\.port-[1-9]\d*$/.test(String(item?.id)) && item?.evidence?.source === "auto" && item.evidence.portKey) {
+      return "Dispositivo USB conectado e reconhecido nesta porta.";
+    }
+    return String(item?.evidence?.detail || "").trim();
+  }
+
   function summarize(items = []) {
     const counts = Object.fromEntries(results.map((result) => [result, 0]));
     for (const item of items) if (results.includes(item.result)) counts[item.result] += 1;
@@ -99,6 +106,9 @@
       }
     }
     if (usbPortCount > 32) errors.push("Informe no máximo 32 portas USB.");
+    if (items.find((item) => item?.id === "usb.inventory")?.result === "passed" && usbPortCount === 0) {
+      errors.push("Conecte o pendrive nas portas USB ou indique que não há portas no equipamento.");
+    }
     const available = new Set(items.filter(Boolean).map((item) => item.id));
     if (catalog.some((test) => test.items.some((item) => !available.has(item.id)))) errors.push("O checklist está incompleto. Reabra os testes e confira os itens de cada etapa.");
     const summary = summarize(items.filter((item) => item && typeof item === "object"));
@@ -123,7 +133,7 @@
     return Boolean(signature && typeof signature.fingerprint === "string" && signature.fingerprint === fingerprint(data));
   }
 
-  function buildReport(data = {}) {
+  function buildReport(data = {}, { includeAesthetic = true } = {}) {
     const validation = validateConfirmation(data);
     const technician = String(data.technician || "").trim();
     const serial = String(data.serial || "").trim();
@@ -145,11 +155,11 @@
         }
         if (item.id === "trackpad.buttons" && item.middleManual) lines.push("  Botão central: funcionamento confirmado manualmente; clique não detectado pelo sistema.");
         if (String(item.notes || "").trim()) lines.push(`  Observação: ${String(item.notes).trim()}`);
-        if (item.evidence && String(item.evidence.detail || "").trim()) lines.push(`  Evidência${item.evidence.source === "manual" ? " manual" : ""}: ${String(item.evidence.detail).trim()}`);
+        if (item.evidence && evidenceText(item)) lines.push(`  Evidência${item.evidence.source === "manual" ? " manual" : ""}: ${evidenceText(item)}`);
       }
     }
     if (String(data.notes || "").trim()) lines.push("", `Observações gerais: ${String(data.notes).trim()}`);
-    if (data.aesthetic && root.CAIJ_AESTHETIC_TRIAGE) lines.push("", root.CAIJ_AESTHETIC_TRIAGE.buildReport(data.aesthetic));
+    if (includeAesthetic && data.aesthetic && root.CAIJ_AESTHETIC_TRIAGE) lines.push("", root.CAIJ_AESTHETIC_TRIAGE.buildReport(data.aesthetic));
     const summary = validation.summary;
     lines.push("", `Resumo: ${summary.passed} aprovados; ${summary.failed} reprovados; ${summary.not_applicable} não se aplicam; ${summary.untested} não testados; ${summary.pending} pendentes.`);
     if (!validation.ok) lines.push(`Pendências de confirmação: ${validation.errors.join(" ")}`);
@@ -175,7 +185,7 @@
     return lines.join("\n");
   }
 
-  const api = Object.freeze({ catalog, results, resultLabels, createChecklist, summarize, validateConfirmation, buildReport, buildRecordReport, snapshot, fingerprint, signatureMatches });
+  const api = Object.freeze({ catalog, results, resultLabels, createChecklist, summarize, validateConfirmation, buildReport, buildRecordReport, evidenceText, snapshot, fingerprint, signatureMatches });
   root.CAIJ_TEST_CHECKLIST = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

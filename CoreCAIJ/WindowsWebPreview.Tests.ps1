@@ -18,11 +18,30 @@ Invoke-Expression $modelFunctionAst.Extent.Text
 $dellModel = Get-PreferredWindowsModelName -Manufacturer 'Dell Inc.' -Candidates @('Latitude 5320', 'Latitude', 'Latitude 5320', 'Latitude')
 if ($dellModel -ne 'Dell Latitude 5320') { throw "Modelo Dell incompleto: $dellModel" }
 
+$scaleFunctionAst = $previewAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-CaijUiScaleFactor'
+}, $true)
+if (-not $scaleFunctionAst) { throw 'Funcao de escala da interface nao encontrada.' }
+Invoke-Expression $scaleFunctionAst.Extent.Text
+foreach ($case in @(
+    @(1366, 768, 1.0, 0.76),
+    @(1280, 720, 1.0, 0.71),
+    @(1920, 1080, 1.25, 1.07),
+    @(1024, 600, 1.0, 0.6),
+    @(1920, 1080, 1.0, $null),
+    @(2560, 1440, 1.0, $null)
+)) {
+    $factor = Get-CaijUiScaleFactor -PhysicalWidth $case[0] -PhysicalHeight $case[1] -SystemScale $case[2]
+    if ($factor -ne $case[3]) { throw "Escala da interface para $($case[0])x$($case[1]) @ $($case[2]): esperado '$($case[3])', obtido '$factor'" }
+}
+
 $checks = @(
     @($launcher, 'InfoNotebookWindowsPreview.ps1'),
     @($preview, "platform = 'windows'"),
     @($preview, "'--inprivate'"),
     @($preview, "'--start-fullscreen'"),
+    @($preview, '--force-device-scale-factor='),
     @($preview, '--user-data-dir='),
     @($preview, '--auto-accept-camera-and-microphone-capture'),
     @($preview, 'Send-LocalUiFile'),
@@ -179,7 +198,7 @@ if ($html.Contains('id="heroModel"') -or $app.Contains('qs("heroModel")')) {
 if ($html -match 'Adicionar a observa') {
     throw 'Os testes concluidos devem atualizar as observacoes automaticamente.'
 }
-if (-not ($html -match 'id="workflowRead"[\s\S]*id="workflowTests"[\s\S]*id="workflowOs"[\s\S]*id="workflowLabel"')) {
+if (-not ($html -match 'id="workflowRead"[\s\S]*id="workflowTests"[\s\S]*id="workflowAesthetic"[\s\S]*id="workflowOs"[\s\S]*id="workflowLabel"')) {
     throw 'O Menu deve resumir leitura, testes, OS e etiqueta na ordem operacional.'
 }
 if (-not ($app -match 'internetOnline[\s\S]*serverOnline[\s\S]*hasSerialDivergence')) {
@@ -214,11 +233,12 @@ if (-not ($style.Contains('Identidade premium CAIJ')) -or
     -not ($style.Contains('.app-view:not(.hidden) { animation: caij-view-enter'))) {
     throw 'A interface deve aplicar a camada visual premium, tipografia refinada e transicao de pagina.'
 }
-if (-not ($html -match 'class="create-flow-rail"[\s\S]*Técnico[\s\S]*Produto[\s\S]*Dados[\s\S]*Criar rastreador') -or
+if (-not ($html -match 'id="createTypeGate"[\s\S]*data-create-type="Notebook"[\s\S]*data-create-type="Desktop"[\s\S]*data-create-type="Celular"[\s\S]*data-create-type="Monitor"') -or
+    -not ($html -match 'class="create-flow-rail hidden"[\s\S]*Técnico[\s\S]*Produto[\s\S]*Dados[\s\S]*Criar rastreador') -or
     -not ($html -match 'class="create-os-heading-icon"[\s\S]*id="createOsTitle"') -or
     -not ($style.Contains('.create-os-page .create-os-actions')) -or
     -not ($style -match '\.create-os-page \.create-os-actions\s*\{[\s\S]*?position:\s*sticky;')) {
-    throw 'O cadastro de OS deve apresentar as quatro etapas, cabecalho visual e acao final sempre acessivel.'
+    throw 'O cadastro de OS deve pedir o tipo antes das quatro etapas e manter o cabecalho e a acao final.'
 }
 $homeIndex = $html.IndexOf('id="homeView"')
 $labelsIndex = $html.IndexOf('id="labelsView"')
@@ -298,7 +318,7 @@ if (-not ($app -match 'readPrintHistory[\s\S]*caij:print-history[\s\S]*slice\(0,
 if (-not ($app -match 'printHistoryPanel[\s\S]*classList\.toggle\("is-empty", allHistory\.length === 0\)')) {
     throw 'O historico vazio deve permanecer compacto no Menu.'
 }
-if (-not ($app -match 'workflowOverall"\)\.textContent = `\$\{completed\} de 4 etapas`')) {
+if (-not ($app -match 'workflowOverall"\)\.textContent = `\$\{completed\} de 5 etapas`')) {
     throw 'O andamento deve apresentar a contagem de etapas por extenso.'
 }
 if (-not ($app -match 'reviewSerialDivergence[\s\S]*showAppView\("labels"\)[\s\S]*refreshOsVerification')) {
@@ -348,8 +368,8 @@ if (-not ($app -match 'printCreatedOs[\s\S]*showAppView\("labels"\)[\s\S]*refres
 if (-not ($portable -match 'tipoEquipamento:\s*equipmentType')) {
     throw 'O tipo inferido no cadastro deve chegar ao payload da OS.'
 }
-if (-not ($portable.Contains('const configuration = /^Monitor$/i.test(type) ? ""'))) {
-    throw 'Monitor nao deve receber configuracao automatica de notebook na observacao.'
+if (-not ($portable.Contains('/^(Notebook|Desktop)$/i.test(type) ? configSummary(info || {}, null) : ""'))) {
+    throw 'A observacao deve incluir configuracao de computador apenas para Notebook e Desktop.'
 }
 if (-not ($app.Contains('el.hidden = isIdle'))) {
     throw 'O estado Pronto deve ficar oculto sem remover alertas operacionais.'

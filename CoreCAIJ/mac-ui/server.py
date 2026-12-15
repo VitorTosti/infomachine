@@ -606,7 +606,7 @@ class AppState:
                     self.save_runtime_data()
             threading.Thread(
                 target=self.finish_print_in_background,
-                args=(payload, include_os),
+                args=(payload, include_os, request_data.get("syncObservation")),
                 name="caij-print-sync",
                 daemon=True,
             ).start()
@@ -628,12 +628,12 @@ class AppState:
             self.add_log("erro", str(exc), payload["grade"], payload["obs"])
             return {"ok": False, "message": "Falha ao imprimir: {}".format(exc), "payload": payload, "state": self.public_state()}
 
-    def finish_print_in_background(self, payload, include_os):
+    def finish_print_in_background(self, payload, include_os, sync_observation=None):
         tracker_payload = {
             "osNumero": int(payload.get("os") or 0),
             "grade": str(payload.get("grade") or ""),
             "serial": str(payload.get("serial") or ""),
-            "observacao": str(payload.get("obs") or ""),
+            "observacao": str((payload.get("obs") if sync_observation is None else sync_observation) or "").strip(),
         }
         try:
             self.request_server("/sincronizar-rastreador", method="POST", payload=tracker_payload, timeout=25)
@@ -676,8 +676,16 @@ def make_handler(app_state, stop_event):
                 return self.serve_file(app_state.ui_dir / "index.html")
             if self.path == "/style.css":
                 return self.serve_file(app_state.ui_dir / "style.css")
+            if self.path == "/keyboard-layout.css":
+                return self.serve_file(app_state.ui_dir / "keyboard-layout.css")
             if self.path == "/app.js":
                 return self.serve_file(app_state.ui_dir / "app.js")
+            if self.path == "/aesthetic-triage.js":
+                return self.serve_file(app_state.ui_dir / "aesthetic-triage.js")
+            reference_names = {"lid.jpg", "display.jpg", "bezel-detail.jpg", "deck.jpg", "deck-detail.jpg", "hinges.jpg", "ports.jpg", "overview.jpg"}
+            reference_prefix = "/aesthetic-reference/thinkpad-e14/"
+            if self.path.startswith(reference_prefix) and self.path[len(reference_prefix):] in reference_names:
+                return self.serve_file(app_state.ui_dir / "aesthetic-reference" / "thinkpad-e14" / self.path[len(reference_prefix):])
             if self.path in ("/qr-encoder.js", "/qr-preview.js", "/animated-gradient.js"):
                 return self.serve_file(app_state.ui_dir / self.path.lstrip("/"))
             if self.path == "/portable.js":

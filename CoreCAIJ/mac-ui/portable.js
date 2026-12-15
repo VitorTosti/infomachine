@@ -253,11 +253,10 @@
     const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     const displayName = String(technician || "").trim().toLowerCase().replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase());
     const type = String(equipmentType || portableState.equipmentType || "Notebook");
-    const configuration = /^Monitor$/i.test(type) ? ""
-      : /^Celular$/i.test(type) ? configSummary({}, device3u || {
+    const configuration = /^Celular$/i.test(type) ? configSummary({}, device3u || {
         imei: info?.imei, armazenamento: info?.disco, ram: info?.ram,
         bateria: info?.bateria, ciclos: info?.ciclos,
-      }) : configSummary(info || {}, device3u);
+      }) : /^(Notebook|Desktop)$/i.test(type) ? configSummary(info || {}, null) : "";
     const lines = [String(text || "").trim(), configuration].filter(Boolean);
     return `${date} - ${time}${displayName ? ` - ${displayName}` : ""}: ${lines.join("\n")}`;
   }
@@ -279,7 +278,12 @@
   async function portableApi(path, body) {
     if (path === "/api/usb-devices") {
       if (!isWindows || !runtime.localBridgeUrl) throw new Error("Detecção USB indisponível neste modo. Use a confirmação manual justificada.");
-      const response = await fetchWithTimeout(`${runtime.localBridgeUrl}/usb-devices`, {}, 5000);
+      let response;
+      try {
+        response = await fetchWithTimeout(`${runtime.localBridgeUrl}/usb-devices`, {}, 20000);
+      } catch (error) {
+        throw new Error(`a leitura dos dispositivos USB não respondeu (${fetchErrorMessage(error)})`);
+      }
       const data = await response.json();
       if (!response.ok || !data.ok || !Array.isArray(data.devices)) throw new Error(data.message || "Não foi possível ler os dispositivos USB.");
       return data;
@@ -460,7 +464,9 @@
         osNumero: Number(payload.os || 0),
         grade: payload.grade,
         serial: payload.serial,
-        observacao: payload.obs || "",
+        observacao: Object.prototype.hasOwnProperty.call(body, "syncObservation")
+          ? String(body.syncObservation || "").trim()
+          : (payload.obs || ""),
       };
       void central("/sincronizar-rastreador", trackerPayload, 25000).catch(() => {});
       if (body.includeOs) {

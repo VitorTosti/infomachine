@@ -3244,7 +3244,9 @@ function Invoke-CaijHttpRequest {
                 '/mac/' { 'index.html' }
                 '/mac/index.html' { 'index.html' }
                 '/mac/style.css' { 'style.css' }
+                '/mac/keyboard-layout.css' { 'keyboard-layout.css' }
                 '/mac/app.js' { 'app.js' }
+                '/mac/aesthetic-triage.js' { 'aesthetic-triage.js' }
                 '/mac/qr-encoder.js' { 'qr-encoder.js' }
                 '/mac/qr-preview.js' { 'qr-preview.js' }
                 '/mac/animated-gradient.js' { 'animated-gradient.js' }
@@ -3257,6 +3259,9 @@ function Invoke-CaijHttpRequest {
                 '/mac/logo.png' { 'logo.png' }
                 '/mac/caij-runtime.js' { 'runtime' }
                 default { '' }
+            }
+            if ($rota -match '^/mac/aesthetic-reference/thinkpad-e14/(lid|display|bezel-detail|deck|deck-detail|bottom|hinges|ports|overview)\.jpg$') {
+                $assetName = Join-Path 'aesthetic-reference\thinkpad-e14' ($Matches[1] + '.jpg')
             }
             if ($assetName -eq 'runtime') {
                 $response.StatusCode = 200
@@ -3272,6 +3277,7 @@ function Invoke-CaijHttpRequest {
                     '\.html$' { 'text/html; charset=utf-8'; break }
                     '\.css$' { 'text/css; charset=utf-8'; break }
                     '\.js$' { 'application/javascript; charset=utf-8'; break }
+                    '\.jpg$' { 'image/jpeg'; break }
                     default { 'application/octet-stream' }
                 }
             }

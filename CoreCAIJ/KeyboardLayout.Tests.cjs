@@ -73,7 +73,7 @@ assert.match(body.innerHTML, /data-key="ALTRIGHT"[^>]*>ALT<\/kbd><kbd[^>]*data-k
 assert.doesNotMatch(body.innerHTML, /data-key="HOME"|data-key="END"|data-key="NUM7"/);
 assert.doesNotMatch(body.innerHTML, /data-key="WINDOWSRIGHT"/);
 assert.match(body.innerHTML, /class="windows-keyboard-footer"[\s\S]*class="windows-arrow-keys"/);
-assert.equal(context.normalizeKeyboardEvent({ code: 'IntlRo', key: '/' }), '/');
+assert.equal(context.normalizeKeyboardEvent({ code: 'IntlRo', key: '/' }), 'INTLRO', 'Tecla ? / ° conta no mapa em qualquer notebook Windows');
 state.info.modelo = '';
 state.keyboardPressed = new Set(['A']);
 context.openKeyboardTest();

@@ -276,13 +276,16 @@ function Get-LocalUsbDevices {
         $instanceId = [string]$_.PNPDeviceID
         $locationPath = ''
         try {
-            $property = Get-PnpDeviceProperty -InstanceId $instanceId -KeyName 'DEVPKEY_Device_LocationPaths' -ErrorAction Stop
-            $locationPath = @($property.Data | Where-Object { [string]$_ -match '(?i)USBROOT\([^)]*\)#USB\(\d+\)' } | Select-Object -First 1)[0]
+            # GetDeviceProperties do proprio CIM: ~0,2 s para todos os dispositivos. Get-PnpDeviceProperty
+            # levava ate 60 s em alguns notebooks e estourava o tempo da leitura no app.
+            $property = Invoke-CimMethod -InputObject $_ -MethodName GetDeviceProperties -Arguments @{ devicePropertyKeys = [string[]]@('DEVPKEY_Device_LocationPaths') } -ErrorAction Stop
+            $locationPath = @(@($property.deviceProperties | ForEach-Object { $_.Data }) | Where-Object { [string]$_ -match '(?i)USBROOT\([^)]*\)#USB\(\d+\)' } | Select-Object -First 1)[0]
             $locationPath = [string]$locationPath
         } catch { $locationPath = '' }
         [pscustomobject]@{
             instanceId = $instanceId
             name = [string]$_.Name
+            isMassStorage = ([string]$_.Service -match '^(?i:USBSTOR|UASPStor)$' -or [string]$_.Name -match '(?i:mass storage|armazenamento em massa)')
             locationPath = $locationPath
             portKey = $locationPath
         }
@@ -385,7 +388,18 @@ function Send-LocalUiFile {
         '/' = @('index.html', 'text/html; charset=utf-8')
         '/index.html' = @('index.html', 'text/html; charset=utf-8')
         '/style.css' = @('style.css', 'text/css; charset=utf-8')
+        '/keyboard-layout.css' = @('keyboard-layout.css', 'text/css; charset=utf-8')
         '/app.js' = @('app.js', 'text/javascript; charset=utf-8')
+        '/aesthetic-triage.js' = @('aesthetic-triage.js', 'text/javascript; charset=utf-8')
+        '/aesthetic-reference/thinkpad-e14/lid.jpg' = @('aesthetic-reference\thinkpad-e14\lid.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/display.jpg' = @('aesthetic-reference\thinkpad-e14\display.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/bezel-detail.jpg' = @('aesthetic-reference\thinkpad-e14\bezel-detail.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/deck.jpg' = @('aesthetic-reference\thinkpad-e14\deck.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/deck-detail.jpg' = @('aesthetic-reference\thinkpad-e14\deck-detail.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/bottom.jpg' = @('aesthetic-reference\thinkpad-e14\bottom.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/hinges.jpg' = @('aesthetic-reference\thinkpad-e14\hinges.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/ports.jpg' = @('aesthetic-reference\thinkpad-e14\ports.jpg', 'image/jpeg')
+        '/aesthetic-reference/thinkpad-e14/overview.jpg' = @('aesthetic-reference\thinkpad-e14\overview.jpg', 'image/jpeg')
         '/qr-encoder.js' = @('qr-encoder.js', 'text/javascript; charset=utf-8')
         '/qr-preview.js' = @('qr-preview.js', 'text/javascript; charset=utf-8')
         '/animated-gradient.js' = @('animated-gradient.js', 'text/javascript; charset=utf-8')
@@ -473,6 +487,37 @@ function Get-WindowsBatterySummary {
     elseif ($cycles -gt 0) { $parts += ([string]::Concat('Sa', [char]0x00FA, 'de indispon', [char]0x00ED, 'vel')) }
     if ($cycles -gt 0) { $parts += "$cycles ciclos" }
     return ($parts -join ' | ')
+}
+
+function Get-CaijUiScaleFactor {
+    # A interface foi desenhada para ~1800x960. Em telas de notebook o app abre
+    # reduzido (como o zoom do navegador), sem nunca ficar maior que a escala do Windows.
+    param([int]$PhysicalWidth, [int]$PhysicalHeight, [double]$SystemScale = 1.0)
+    if ($PhysicalWidth -le 0 -or $PhysicalHeight -le 0) { return $null }
+    $factor = [Math]::Min([Math]::Min($PhysicalWidth / 1800.0, $PhysicalHeight / 960.0), $SystemScale)
+    $factor = [Math]::Round([Math]::Max($factor, 0.6), 2)
+    if ($factor -ge ($SystemScale - 0.01)) { return $null }
+    return $factor
+}
+
+function Get-CaijScreenMetrics {
+    # PowerShell 5.1 nao e DPI-aware: HORZRES devolve a resolucao ja escalada e
+    # DESKTOPHORZRES a fisica; a razao entre elas e a escala do Windows.
+    if (-not ('CaijScreenDc' -as [type])) {
+        Add-Type -Namespace '' -Name CaijScreenDc -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+[DllImport("gdi32.dll")] public static extern int GetDeviceCaps(IntPtr hdc, int index);
+'@
+    }
+    $dc = [CaijScreenDc]::GetDC([IntPtr]::Zero)
+    try {
+        $logicalWidth = [CaijScreenDc]::GetDeviceCaps($dc, 8)
+        $physicalWidth = [CaijScreenDc]::GetDeviceCaps($dc, 118)
+        $physicalHeight = [CaijScreenDc]::GetDeviceCaps($dc, 117)
+    } finally { [void][CaijScreenDc]::ReleaseDC([IntPtr]::Zero, $dc) }
+    $scale = if ($logicalWidth -gt 0) { [Math]::Round($physicalWidth / $logicalWidth, 2) } else { 1.0 }
+    return [pscustomobject]@{ Width = $physicalWidth; Height = $physicalHeight; Scale = $scale }
 }
 
 function Get-PreferredWindowsModelName {
@@ -666,6 +711,13 @@ try {
         "--user-data-dir=$previewProfile",
         "--app=$url"
     )
+    try {
+        $screen = Get-CaijScreenMetrics
+        $uiScale = Get-CaijUiScaleFactor -PhysicalWidth $screen.Width -PhysicalHeight $screen.Height -SystemScale $screen.Scale
+        if ($uiScale) { $arguments += ('--force-device-scale-factor=' + $uiScale.ToString([Globalization.CultureInfo]::InvariantCulture)) }
+    } catch {
+        # Sem a medida da tela o app abre na escala normal do Windows.
+    }
     $deviceOutputPath = Join-Path ([IO.Path]::GetTempPath()) ('caij-device-' + [guid]::NewGuid().ToString('N') + '.json')
     $deviceArguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -DeviceOutput "{1}"' -f $PSCommandPath, $deviceOutputPath
     $deviceProcess = Start-Process powershell.exe -ArgumentList $deviceArguments -WindowStyle Hidden -PassThru
@@ -732,9 +784,10 @@ try {
                         $kind = if ($_.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Wireless80211) { 'wifi' }
                             elseif ($_.NetworkInterfaceType -in @([System.Net.NetworkInformation.NetworkInterfaceType]::Ethernet,[System.Net.NetworkInformation.NetworkInterfaceType]::GigabitEthernet)) { 'ethernet' } else { '' }
                         if (-not $kind -or ($_.Name + ' ' + $_.Description) -match '(?i)vEthernet|virtual|hyper-v|vmware|virtualbox|loopback|\bVPN\b|\bTAP\b|\bTUN\b') { return }
-                        $properties = $_.GetIPProperties()
-                        $address = @($properties.UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and -not $_.Address.ToString().StartsWith('169.254.') } | Select-Object -First 1)
-                        [pscustomobject]@{ kind=$kind; name=$_.Name; connected=($_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up -and $address.Count -gt 0 -and $properties.GatewayAddresses.Count -gt 0); ip=if ($address.Count) { $address[0].Address.ToString() } else { '' } }
+                        $up = $_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up
+                        $properties = if ($up) { $_.GetIPProperties() } else { $null }
+                        $address = if ($properties) { @($properties.UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and -not $_.Address.ToString().StartsWith('169.254.') } | Select-Object -First 1) } else { @() }
+                        [pscustomobject]@{ kind=$kind; name=$_.Name; connected=($up -and $address.Count -gt 0 -and $properties.GatewayAddresses.Count -gt 0); ip=if ($address.Count) { $address[0].Address.ToString() } else { '' } }
                     })
                     Send-LocalJsonResponse -Client $client -StatusCode 200 -Body @{ ok=$true; interfaces=$interfaces }
                 } catch { Send-LocalJsonResponse -Client $client -StatusCode 500 -Body @{ ok=$false; message=$_.Exception.Message } }

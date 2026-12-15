@@ -6,6 +6,7 @@
   <title>CAIJ InfoNotebook</title>
   <link rel="icon" type="image/svg+xml" href="app-icon.svg">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="keyboard-layout.css">
 </head>
 <body>
   <main class="app-shell">
@@ -21,8 +22,9 @@
       <nav class="hero-command-bar" aria-label="Navegação principal">
         <span class="nav-section-label">ÁREA DE TRABALHO</span>
         <button id="openMenu" class="hero-action active" type="button" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"></path></svg><span>Menu</span></button>
-        <button id="openCreateOs" class="hero-action" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5h6M9 9.5h6M9 13.5h3M8 3h8a2 2 0 0 1 2 2v14H6V5a2 2 0 0 1 2-2Z"></path><path d="M15 16h5M17.5 13.5v5"></path></svg><span>Cadastrar rastreador</span></button>
         <button id="openTests" class="hero-action" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 9a3 3 0 0 0 2.6 4.5h8.8A3 3 0 0 0 19 17l-5-9V3M7.5 15h9"></path></svg><span>Testes</span></button>
+        <button id="openAesthetic" class="hero-action" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v10H4zM2.5 19h19"></path><path d="M8.5 10.5l2 2 4-4"></path></svg><span>Avaliação estética</span></button>
+        <button id="openCreateOs" class="hero-action" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5h6M9 9.5h6M9 13.5h3M8 3h8a2 2 0 0 1 2 2v14H6V5a2 2 0 0 1 2-2Z"></path><path d="M15 16h5M17.5 13.5v5"></path></svg><span>Cadastrar rastreador</span></button>
         <button id="openLabels" class="hero-action" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 8h10v8H7z"></path></svg><span>Etiquetas</span></button>
       </nav>
       <button type="button" class="app-info-trigger" id="openAppInfo">Versão e atualizações</button>
@@ -94,7 +96,7 @@
         <aside class="panel workflow-panel" aria-labelledby="workflowTitle">
           <div class="workflow-head">
             <div><h2 id="workflowTitle">Andamento</h2></div>
-            <span class="workflow-overall" id="workflowOverall">0 de 4 etapas</span>
+            <span class="workflow-overall" id="workflowOverall">0 de 5 etapas</span>
           </div>
 
           <div class="workflow-steps" aria-label="Etapas do atendimento">
@@ -104,11 +106,14 @@
             <button type="button" class="workflow-step" id="workflowTests" data-workflow-action="tests">
               <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17"></path></svg><b>02</b></span><div><small>Testes</small><strong id="workflowTestsStatus">0 de 9</strong></div><i></i>
             </button>
+            <button type="button" class="workflow-step" id="workflowAesthetic" data-workflow-action="aesthetic">
+              <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="13" rx="2"></rect><path d="M8 21h8M8 10h8M8 14h5"></path></svg><b>03</b></span><div><small>Avaliação estética</small><strong id="workflowAestheticStatus">Pendente</strong></div><i></i>
+            </button>
             <button type="button" class="workflow-step" id="workflowOs" data-workflow-action="create-os">
-              <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"></path></svg><b>03</b></span><div><small>Rastreador</small><strong id="workflowOsStatus">Selecionado</strong></div><i></i>
+              <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"></path></svg><b>04</b></span><div><small>Rastreador</small><strong id="workflowOsStatus">Selecionado</strong></div><i></i>
             </button>
             <button type="button" class="workflow-step" id="workflowLabel" data-workflow-action="labels">
-              <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6l9 9 8-8-9-9H5a2 2 0 0 0-2 2z"></path><circle cx="8" cy="8" r="1"></circle></svg><b>04</b></span><div><small>Etiqueta</small><strong id="workflowLabelStatus">Revisar</strong></div><i></i>
+              <span class="workflow-marker"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6l9 9 8-8-9-9H5a2 2 0 0 0-2 2z"></path><circle cx="8" cy="8" r="1"></circle></svg><b>05</b></span><div><small>Etiqueta</small><strong id="workflowLabelStatus">Revisar</strong></div><i></i>
             </button>
           </div>
 
@@ -132,7 +137,7 @@
           </section>
 
       <section class="serial-os-lookup hidden" id="serialOsLookupHome" aria-live="polite"></section>
-      <section class="home-tests-panel" aria-labelledby="homeTestsTitle">
+      <section class="home-tests-panel" id="homeTestsPanel" aria-labelledby="homeTestsTitle">
         <header>
           <div>
             <h2 id="homeTestsTitle">Testes de hardware</h2>
@@ -355,7 +360,20 @@
         </div>
       </header>
 
-      <nav class="create-flow-rail" aria-label="Etapas do cadastro">
+      <section class="create-type-gate" id="createTypeGate" aria-labelledby="createTypeTitle">
+        <span class="create-type-kicker">PRIMEIRO PASSO</span>
+        <h3 id="createTypeTitle">Qual equipamento será cadastrado?</h3>
+        <p>Escolha o tipo para abrir os campos adequados ao equipamento.</p>
+        <div class="create-type-options" role="group" aria-label="Tipo de equipamento">
+          <button type="button" data-create-type="Notebook"><strong>Notebook</strong><span>Portátil com tela e teclado</span></button>
+          <button type="button" data-create-type="Desktop"><strong>Desktop</strong><span>Computador de mesa</span></button>
+          <button type="button" data-create-type="Celular"><strong>Celular / tablet</strong><span>Dados móveis, IMEI e bateria</span></button>
+          <button type="button" data-create-type="Monitor"><strong>Monitor</strong><span>Tela e conexões de vídeo</span></button>
+        </div>
+      </section>
+      <div class="create-selected-type hidden" id="createSelectedType"><span>Equipamento</span><strong id="createSelectedTypeName"></strong><button type="button" id="changeCreateType">Alterar tipo</button></div>
+
+      <nav class="create-flow-rail hidden" id="createFlowRail" aria-label="Etapas do cadastro">
         <div class="create-flow-item"><span>01</span><div><strong>Técnico</strong><small>Responsável</small></div></div>
         <div class="create-flow-item"><span>02</span><div><strong>Produto</strong><small>Catálogo AlterTag</small></div></div>
         <div class="create-flow-item"><span>03</span><div><strong>Dados</strong><small>Conferência final</small></div></div>
@@ -364,7 +382,7 @@
 
       <section class="serial-os-lookup hidden" id="serialOsLookupCreate" aria-live="polite"></section>
 
-      <div class="create-os-content">
+      <div class="create-os-content hidden" id="createOsContent">
       <section class="create-section create-step-card">
         <header class="create-step-head">
           <span class="create-step-index">01</span>
@@ -405,16 +423,46 @@
         <button type="button" class="secondary" id="read3uTools">Ler informações do 3uTools</button>
       </div>
       <section class="create-fields">
+          <select id="createEquipmentType" hidden aria-hidden="true" tabindex="-1">
+            <option value="">Selecione o tipo</option>
+            <option value="Notebook">Notebook</option>
+            <option value="Desktop">Desktop</option>
+            <option value="Celular">Celular / tablet</option>
+            <option value="Monitor">Monitor</option>
+          </select>
+        <label><span>Modelo do equipamento</span><input id="createModel" autocomplete="off" placeholder="Ex.: iPhone 13 ou Galaxy A54"></label>
         <label><span>Serial do equipamento</span><input id="createSerial" autocomplete="off"></label>
-        <label><span>Referência</span>
-          <select id="createReference">
+        <div class="create-extra-fields hidden" id="createMobileFields">
+          <p class="create-extra-title">Dados do celular ou tablet</p>
+          <label><span>IMEI</span><input id="createImei" inputmode="numeric" autocomplete="off"></label>
+          <label><span>Armazenamento</span><input id="createStorage" autocomplete="off"></label>
+          <label><span>RAM</span><input id="createRam" autocomplete="off"></label>
+          <label><span>Saúde da bateria</span><input id="createBattery" autocomplete="off"></label>
+          <label><span>Ciclos</span><input id="createCycles" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div class="create-extra-fields hidden" id="createMonitorFields">
+          <p class="create-extra-title">Dados do monitor</p>
+          <label><span>Tamanho da tela</span><input id="createMonitorSize" autocomplete="off" placeholder='Ex.: 24"'></label>
+          <label><span>Entradas de vídeo</span><input id="createMonitorInputs" autocomplete="off" placeholder="Ex.: HDMI / DisplayPort"></label>
+        </div>
+        <fieldset class="create-grade-fieldset">
+          <legend>Referência do equipamento</legend>
+          <p>Selecione a grade que será registrada no rastreador.</p>
+          <div class="create-grade-options" id="createGradeOptions" role="group" aria-label="Escolher grade">
+            <button type="button" data-create-grade="GRADE A" aria-pressed="false"><strong>A</strong><span>Perfeito</span></button>
+            <button type="button" data-create-grade="GRADE B" aria-pressed="false"><strong>B</strong><span>Detalhes leves</span></button>
+            <button type="button" data-create-grade="GRADE C" aria-pressed="false"><strong>C</strong><span>Marcas visíveis</span></button>
+            <button type="button" data-create-grade="GRADE D" aria-pressed="false"><strong>D</strong><span>Avarias</span></button>
+            <button type="button" data-create-grade="RMA" aria-pressed="false"><strong>RMA</strong><span>Defeito</span></button>
+          </div>
+          <select id="createReference" hidden aria-hidden="true" tabindex="-1">
             <option>GRADE A</option>
             <option>GRADE B</option>
             <option>GRADE C</option>
             <option selected>GRADE D</option>
             <option>RMA</option>
           </select>
-        </label>
+        </fieldset>
       </section>
 
       <section class="current-config-card windows-only hidden" id="currentConfigCard">
@@ -444,7 +492,7 @@
       </fieldset>
       <label class="create-observation"><span>Observações <small id="createObservationRequirement">Obrigatório na Grade D: descreva o detalhe do equipamento.</small></span>
         <textarea id="createObservation" rows="2" placeholder="Descreva os detalhes ou as avarias deste equipamento"></textarea>
-        <small id="automaticObservationHint">Data, horário, técnico e configuração serão incluídos automaticamente.</small>
+        <small id="automaticObservationHint">Data, horário, técnico, configuração e avaliação estética confirmada desta serial serão incluídos automaticamente.</small>
       </label>
       <div class="observation-preview create-observation-preview" aria-live="polite">
         <span>Texto que será registrado no rastreador</span>
@@ -453,8 +501,8 @@
       </section>
       </div>
 
-      <p class="create-confirm-summary" id="createConfirmSummary"></p>
-      <footer class="dialog-actions create-os-actions">
+      <p class="create-confirm-summary hidden" id="createConfirmSummary"></p>
+      <footer class="dialog-actions create-os-actions hidden" id="createOsActions">
         <p class="create-os-status" id="createOsStatus">Selecione o técnico e o produto.</p>
         <div>
           <button type="button" class="secondary" id="cancelCreateOs">Cancelar</button>
@@ -462,6 +510,10 @@
         </div>
       </footer>
     </form>
+  </section>
+
+  <section class="app-view aesthetic-page hidden" id="aestheticView" aria-label="Avaliação estética do equipamento">
+    <section id="aestheticTriage" class="aesthetic-triage"></section>
   </section>
 
   <section class="app-view tests-page hidden" id="testsView" aria-labelledby="testsTitle">
@@ -474,7 +526,6 @@
           </div>
         </div>
         <div class="tests-head-tools">
-          <button type="button" class="secondary" id="openAestheticTriage">Avaliação estética</button>
           <div class="tests-completion"><strong id="testsCompletion">0 de 9</strong><div class="tests-progress" aria-label="Progresso dos testes"><span id="testsProgress"></span></div></div>
           <button type="button" class="icon-btn" id="closeTests">Voltar ao menu</button>
         </div>
@@ -484,7 +535,6 @@
         <nav class="tests-rail" aria-label="Testes"><ol id="testRail"></ol></nav>
 
         <section class="test-workspace" id="testWorkspace">
-          <section id="aestheticTriage" class="aesthetic-triage hidden" aria-label="Avaliação estética do equipamento"></section>
           <div id="testPanel">
             <header><h3 id="activeTestTitle">Teste</h3><span id="activeTestStep">1 de 9</span></header>
             <p id="activeTestHelp"></p>
@@ -530,7 +580,7 @@
           <button type="button" class="active-test-fail" id="failAndNextTest">Reprovar</button>
           <button type="button" class="active-test-pass" id="passAndNextTest">Aprovar tudo e próximo →</button>
           <button type="button" id="confirmHardwareTests" class="primary hidden">Confirmar relatório</button>
-          <button type="button" class="primary hidden" id="finishTests">Concluir e voltar</button>
+          <button type="button" class="primary hidden" id="finishTests">Concluir e avaliar estética →</button>
         </div>
       </footer>
     </section>
@@ -539,6 +589,30 @@
     <section class="status-line" id="statusLine" hidden aria-live="polite">Pronto.</section>
 
   </main>
+
+  <dialog class="keyboard-layout-dialog" id="keyboardLayoutDialog" aria-labelledby="keyboardLayoutTitle" aria-describedby="keyboardLayoutDescription">
+    <form id="keyboardLayoutForm">
+      <header>
+        <h2 id="keyboardLayoutTitle">Qual é o tipo de teclado?</h2>
+        <p id="keyboardLayoutDescription">Escolha o formato que corresponde às teclas físicas deste notebook. Você pode alterá-lo durante o teste.</p>
+      </header>
+      <fieldset class="keyboard-layout-options">
+        <legend>Formato do teclado</legend>
+        <label><input type="radio" name="keyboardLayout" value="compact"><span><strong>Compacto</strong><small>Sem teclado numérico lateral</small></span></label>
+        <label><input type="radio" name="keyboardLayout" value="fn"><span><strong>Compacto com Fn</strong><small>Fn à esquerda, como no ThinkPad E14</small></span></label>
+        <label><input type="radio" name="keyboardLayout" value="numpad"><span><strong>Completo</strong><small>Com teclado numérico lateral</small></span></label>
+        <label><input type="radio" name="keyboardLayout" value="custom"><span><strong>Personalizado</strong><small>Escolha Fn e teclado numérico separadamente</small></span></label>
+      </fieldset>
+      <div class="keyboard-layout-custom" id="keyboardLayoutCustom" hidden>
+        <label><input type="checkbox" id="keyboardLayoutFn"> Tem Fn à esquerda</label>
+        <label><input type="checkbox" id="keyboardLayoutNumpad"> Tem teclado numérico lateral</label>
+      </div>
+      <footer>
+        <button type="button" class="secondary" id="cancelKeyboardLayout">Agora não</button>
+        <button type="submit" class="primary">Iniciar teste</button>
+      </footer>
+    </form>
+  </dialog>
 
   <dialog class="media-permission-dialog" id="cameraPermissionDialog" aria-labelledby="cameraPermissionTitle" aria-describedby="cameraPermissionDescription">
     <div class="media-permission-card">
@@ -563,6 +637,24 @@
         <button type="button" class="primary" id="confirmCameraPermission"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h7A2.5 2.5 0 0 1 16 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 15.5z"></path><path d="m16 10 4-2v8l-4-2z"></path></svg>Permitir e iniciar</button>
       </footer>
       <small class="media-browser-note">Após autorizar, confira a imagem e registre o resultado no checklist.</small>
+    </div>
+  </dialog>
+
+  <dialog class="media-permission-dialog print-tests-dialog" id="printWithoutTestsDialog" aria-labelledby="printWithoutTestsTitle" aria-describedby="printWithoutTestsDescription">
+    <div class="media-permission-card">
+      <header class="media-permission-head">
+        <span class="print-tests-icon" aria-hidden="true">!</span>
+        <div>
+          <p>ANTES DE IMPRIMIR</p>
+          <h2 id="printWithoutTestsTitle">Os testes desta máquina não foram feitos</h2>
+          <span id="printWithoutTestsDescription">Não há relatório de testes confirmado para a serial <strong id="printWithoutTestsSerial"></strong>. Faça os testes antes de etiquetar ou imprima sabendo que a etiqueta sai sem essa confirmação.</span>
+        </div>
+      </header>
+      <footer class="media-permission-actions print-tests-actions">
+        <button type="button" class="secondary" id="printWithoutTestsCancel">Cancelar</button>
+        <button type="button" class="secondary" id="printWithoutTestsConfirm">Imprimir mesmo assim</button>
+        <button type="button" class="primary" id="printWithoutTestsGoTests">Fazer os testes</button>
+      </footer>
     </div>
   </dialog>
 
