@@ -1,0 +1,42 @@
+.keyboard-layout-dialog {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #42596c;
+  border-radius: 14px;
+  color: #edf5fc;
+  background: #101e2e;
+  box-shadow: 0 22px 65px rgba(0, 5, 12, .45);
+}
+
+.keyboard-layout-dialog::backdrop { background: rgba(3, 10, 17, .8); }
+.keyboard-layout-dialog form { padding: 24px; }
+.keyboard-layout-dialog h2 { margin: 0 0 8px; font-size: 22px; }
+.keyboard-layout-dialog header p { margin: 0; color: #b9ccdb; line-height: 1.5; }
+.keyboard-layout-options { display: grid; min-width: 0; gap: 8px; margin: 22px 0 0; padding: 0; border: 0; }
+.keyboard-layout-options legend { margin-bottom: 10px; color: #cbdbe8; font-size: 13px; font-weight: 700; }
+.keyboard-layout-options label { display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 11px 14px; border: 1px solid #3b5266; border-radius: 9px; background: #192c3e; cursor: pointer; }
+.keyboard-layout-options label:hover, .keyboard-layout-options label:has(input:checked) { border-color: #84dfd0; background: #203b49; }
+.keyboard-layout-options input { flex: 0 0 18px; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: #84dfd0; }
+.keyboard-layout-options span { display: grid; gap: 3px; }
+.keyboard-layout-options strong { color: #edf5fc; font-size: 14px; }
+.keyboard-layout-options small { color: #b9ccdb; font-size: 12px; }
+.keyboard-layout-custom { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 16px; color: #d4e4ed; font-size: 13px; }
+.keyboard-layout-custom[hidden] { display: none; }
+.keyboard-layout-custom label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.keyboard-layout-custom input { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: #84dfd0; }
+.keyboard-layout-dialog footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.keyboard-layout-dialog button { min-height: 42px; }
+.keyboard-layout-dialog :focus-visible { outline: 2px solid #84dfd0; outline-offset: 3px; }
+.keyboard-layout-intro { display: grid; justify-items: start; gap: 9px; padding: 24px; border: 1px solid #3b5266; border-radius: 10px; background: #15283a; }
+.keyboard-layout-intro h4, .keyboard-layout-intro p { margin: 0; }
+.keyboard-layout-intro h4 { color: #edf5fc; font-size: 17px; }
+.keyboard-layout-intro p { color: #b9ccdb; font-size: 13px; }
+.keyboard-layout-intro button { margin-top: 8px; }
+
+@media (max-width: 560px) {
+  .keyboard-layout-dialog form { padding: 18px; }
+  .keyboard-layout-options label { min-height: 58px; }
+  .keyboard-layout-dialog footer { display: grid; grid-template-columns: 1fr 1fr; }
+}

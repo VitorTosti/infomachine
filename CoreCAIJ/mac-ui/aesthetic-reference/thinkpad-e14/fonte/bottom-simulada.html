@@ -1,0 +1,139 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#f4f4f2}
+svg{display:block}
+</style></head><body>
+<svg id="art" width="1000" height="720" viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Fundo de estúdio, como nas fotos de catálogo -->
+    <radialGradient id="studio" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#fbfbfa"/><stop offset=".7" stop-color="#eeeeec"/><stop offset="1" stop-color="#dcdcda"/>
+    </radialGradient>
+    <!-- Plástico preto fosco: leve variação de luz da esquerda/topo -->
+    <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2b2e"/><stop offset=".45" stop-color="#1c1d20"/><stop offset="1" stop-color="#131416"/>
+    </linearGradient>
+    <linearGradient id="edgeLight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a5c61" stop-opacity=".9"/><stop offset="1" stop-color="#2a2b2e" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rubber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3b3e"/><stop offset=".5" stop-color="#18191b"/><stop offset="1" stop-color="#0c0c0d"/>
+    </linearGradient>
+    <radialGradient id="screw" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#6e7075"/><stop offset=".55" stop-color="#2c2d30"/><stop offset="1" stop-color="#0d0d0e"/>
+    </radialGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9e9e4"/><stop offset="1" stop-color="#cfcfc9"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .09 0"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="soft"><feGaussianBlur stdDeviation=".6"/></filter>
+    <!-- Furo de grade de ventilação -->
+    <pattern id="vent" width="9" height="30" patternUnits="userSpaceOnUse">
+      <rect x="1.5" y="1" width="5" height="27" rx="2.5" fill="#050506"/>
+      <rect x="1.5" y="1" width="5" height="2" rx="1" fill="#3d3e42" opacity=".6"/>
+    </pattern>
+    <pattern id="speaker" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <circle cx="3.5" cy="3.5" r="1.6" fill="#050506"/>
+    </pattern>
+    <clipPath id="shellClip"><path id="shellPath" d="M118 92 Q118 76 134 75 L866 75 Q882 76 882 92 L896 610 Q896 632 872 633 L128 633 Q104 632 104 610 Z"/></clipPath>
+    <g id="screwG">
+      <circle r="9.5" fill="#0b0b0c"/>
+      <circle r="7.6" fill="url(#screw)"/>
+      <path d="M-4.2 0 H4.2 M0 -4.2 V4.2" stroke="#0a0a0b" stroke-width="1.9" stroke-linecap="round"/>
+      <circle r="7.6" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".8"/>
+    </g>
+  </defs>
+
+  <rect width="1000" height="720" fill="url(#studio)"/>
+  <!-- Sombra no tampo de estúdio -->
+  <ellipse cx="505" cy="642" rx="420" ry="26" fill="#000" opacity=".28" filter="url(#shadow)"/>
+  <path d="M118 104 L882 104 L896 622 L104 622 Z" fill="#000" opacity=".22" filter="url(#shadow)" transform="translate(6 14)"/>
+
+  <!-- Corpo: visto por baixo, dobradiças em cima (lado de trás da máquina) -->
+  <use href="#shellPath" fill="url(#shell)"/>
+  <g clip-path="url(#shellClip)">
+    <!-- Luz rasante na borda traseira e chanfro -->
+    <rect x="100" y="75" width="800" height="26" fill="url(#edgeLight)" opacity=".55"/>
+    <path d="M104 610 L896 610 L896 640 L104 640 Z" fill="#0a0a0b" opacity=".7"/>
+    <!-- Reflexo difuso -->
+    <ellipse cx="330" cy="220" rx="300" ry="140" fill="#ffffff" opacity=".045" filter="url(#shadow)"/>
+    <!-- Linha de junção da tampa inferior (painel removível) -->
+    <path d="M140 118 L860 118 L872 596 L128 596 Z" fill="none" stroke="#08090a" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M141 120 L859 120" stroke="#46484c" stroke-width="1" opacity=".5"/>
+
+    <!-- Borracha traseira longa -->
+    <rect x="182" y="90" width="636" height="17" rx="8.5" fill="url(#rubber)"/>
+    <rect x="188" y="92" width="624" height="3" rx="1.5" fill="#56585c" opacity=".55"/>
+
+    <!-- Grade de ventilação (entrada do cooler) -->
+    <g transform="translate(470 150)">
+      <rect x="-6" y="-6" width="282" height="128" rx="10" fill="#101113"/>
+      <rect x="0" y="0" width="270" height="30" fill="url(#vent)"/>
+      <rect x="0" y="38" width="270" height="30" fill="url(#vent)"/>
+      <rect x="0" y="76" width="270" height="30" fill="url(#vent)"/>
+    </g>
+    <!-- Grade menor de ventilação lateral -->
+    <g transform="translate(250 162)">
+      <rect x="-5" y="-5" width="128" height="78" rx="9" fill="#101113"/>
+      <rect x="0" y="0" width="117" height="30" fill="url(#vent)"/>
+      <rect x="0" y="38" width="117" height="30" fill="url(#vent)"/>
+    </g>
+
+    <!-- Alto-falantes nas laterais frontais -->
+    <g transform="translate(150 470) rotate(-4)">
+      <rect width="118" height="58" rx="12" fill="#121315"/>
+      <rect x="6" y="6" width="106" height="46" rx="9" fill="url(#speaker)"/>
+    </g>
+    <g transform="translate(732 462) rotate(4)">
+      <rect width="118" height="58" rx="12" fill="#121315"/>
+      <rect x="6" y="6" width="106" height="46" rx="9" fill="url(#speaker)"/>
+    </g>
+
+    <!-- Etiqueta regulamentar (genérica, sem dados legíveis) -->
+    <g transform="translate(408 330)">
+      <rect width="186" height="108" rx="4" fill="url(#label)"/>
+      <rect x="10" y="10" width="62" height="7" rx="2" fill="#5b5b57"/>
+      <rect x="10" y="24" width="140" height="4" rx="2" fill="#8a8a85"/>
+      <rect x="10" y="33" width="120" height="4" rx="2" fill="#8a8a85"/>
+      <rect x="10" y="42" width="150" height="4" rx="2" fill="#8a8a85"/>
+      <g fill="#2f2f2c">
+        <rect x="10" y="58" width="2" height="26"/><rect x="14" y="58" width="1" height="26"/><rect x="17" y="58" width="3" height="26"/><rect x="22" y="58" width="1" height="26"/><rect x="25" y="58" width="2" height="26"/><rect x="29" y="58" width="1" height="26"/><rect x="32" y="58" width="3" height="26"/><rect x="37" y="58" width="1" height="26"/><rect x="40" y="58" width="2" height="26"/><rect x="44" y="58" width="1" height="26"/><rect x="47" y="58" width="3" height="26"/><rect x="52" y="58" width="2" height="26"/><rect x="56" y="58" width="1" height="26"/><rect x="59" y="58" width="2" height="26"/><rect x="63" y="58" width="3" height="26"/><rect x="68" y="58" width="1" height="26"/><rect x="71" y="58" width="2" height="26"/><rect x="75" y="58" width="1" height="26"/><rect x="78" y="58" width="3" height="26"/><rect x="83" y="58" width="2" height="26"/>
+      </g>
+      <rect x="10" y="90" width="80" height="4" rx="2" fill="#8a8a85"/>
+      <g transform="translate(118 58)" fill="none" stroke="#5b5b57" stroke-width="1.6">
+        <rect width="20" height="16" rx="2"/><circle cx="44" cy="8" r="8"/>
+      </g>
+      <rect x="118" y="82" width="54" height="4" rx="2" fill="#8a8a85"/>
+      <rect width="186" height="108" rx="4" fill="none" stroke="#000" stroke-opacity=".25"/>
+    </g>
+
+    <!-- Parafusos da tampa inferior -->
+    <use href="#screwG" x="160" y="140"/><use href="#screwG" x="420" y="138"/><use href="#screwG" x="840" y="140"/>
+    <use href="#screwG" x="152" y="370"/><use href="#screwG" x="850" y="370"/>
+    <use href="#screwG" x="150" y="572"/><use href="#screwG" x="352" y="574"/><use href="#screwG" x="648" y="574"/><use href="#screwG" x="852" y="572"/>
+
+    <!-- Borrachas dianteiras -->
+    <rect x="196" y="590" width="150" height="15" rx="7.5" fill="url(#rubber)"/>
+    <rect x="654" y="590" width="150" height="15" rx="7.5" fill="url(#rubber)"/>
+    <rect x="200" y="592" width="142" height="2.5" rx="1.2" fill="#56585c" opacity=".5"/>
+    <rect x="658" y="592" width="142" height="2.5" rx="1.2" fill="#56585c" opacity=".5"/>
+
+    <!-- Textura do plástico -->
+    <rect x="100" y="70" width="800" height="570" filter="url(#grain)" fill="#fff"/>
+  </g>
+  <use href="#shellPath" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="1.5"/>
+  <path d="M120 90 Q121 77 134 76 L866 76 Q879 77 880 90" fill="none" stroke="#7a7c80" stroke-opacity=".35" stroke-width="1.2"/>
+
+  <!-- Aviso gravado na própria imagem -->
+  <g transform="translate(986 704)" text-anchor="end" font-family="Segoe UI, Arial, sans-serif">
+    <text font-size="13" font-weight="700" fill="#7a7a76" letter-spacing=".08em">ILUSTRAÇÃO SIMULADA · NÃO É FOTO</text>
+  </g>
+</svg>
+</body></html>
