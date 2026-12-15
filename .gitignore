@@ -21,3 +21,7 @@ CoreCAIJ/atualizacoes/
 __pycache__/
 Thumbs.db
 .DS_Store
+
+# Documentos internos (ficam só neste computador)
+docs/ESTADO_ATUAL.md
+docs/PLANO_TRIAGEM_E_ORCAMENTO.md
